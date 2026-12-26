@@ -149,7 +149,8 @@ jobs:
               take 'dmg/*.dmg' Smriti-macOS-Apple-Silicon.dmg ;;
             windows-x64)
               take 'nsis/*-setup.exe' Smriti-Windows-x64-Setup.exe
-              take 'msi/*.msi' Smriti-Windows-x64.msi ;;
+              take 'msi/*.msi' Smriti-Windows-x64.msi
+              scripts/package_portable.sh target/${{ matrix.target }}/release/smriti-tauri.exe installers/Smriti-Windows-x64-Portable.zip ;;
           esac
           ls -l installers
 

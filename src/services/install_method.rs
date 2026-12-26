@@ -62,6 +62,9 @@ pub enum InstallMethod {
 /// Detect the install method for the currently-running executable.
 /// Uses `std::env::current_exe` internally.
 pub fn detect() -> InstallMethod {
+    if crate::portable::is_portable() {
+        return InstallMethod::Portable;
+    }
     let exe = match std::env::current_exe() {
         Ok(p) => p,
         Err(_) => return InstallMethod::Unknown,

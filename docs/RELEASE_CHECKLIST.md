@@ -93,6 +93,7 @@ published.
 
 The workflow builds each installer once, under a name without a version:
 `Smriti-Windows-x64-Setup.exe`, `Smriti-Windows-x64.msi`,
+`Smriti-Windows-x64-Portable.zip`,
 `Smriti-macOS-Apple-Silicon.dmg`, `Smriti-Ubuntu-Debian-x64.deb`,
 `Smriti-Linux-x64.rpm`, `Smriti-Linux-x64.AppImage`. The website and the
 in-app updater look for these names, and the updater needs the `x64` or

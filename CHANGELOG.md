@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- A portable version for Windows: one folder that runs from an external drive
+  without installing. Settings, feature downloads and thumbnails stay on the
+  drive, and your library opens again when the drive gets another letter on
+  another computer.
+
 ## [0.6.0] — 2026-12-15
 
 In short: relive your trips on the map, an Assistant that runs on your own

@@ -40,7 +40,9 @@ whether you want it; you can change the answer later in **Settings
 When an update is available and you click **Download** in the
 banner, what happens depends on how you installed Smriti:
 
-- **AppImage** or **portable Windows zip** — Smriti downloads
+- **Portable Windows version** — opens the release page. Copy the
+  new files over the old ones and keep the `SmritiData` folder.
+- **AppImage** — Smriti downloads
   the new artifact, verifies its SHA256 checksum, and atomically
   replaces the running binary. You'll be prompted to relaunch.
 - **Windows MSI** — triggers the Windows installer with a UAC

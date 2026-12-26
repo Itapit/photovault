@@ -26,6 +26,12 @@ pub fn run() {
     smriti::services::album_suggestions::set_home_override(
         smriti::config::AppConfig::load().home_city_override,
     );
+    let mut context = tauri::generate_context!();
+    if smriti::portable::is_portable() {
+        // Its own identity, so it also starts while an installed Smriti is
+        // running on this computer.
+        context.config_mut().identifier += ".portable";
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|_app, _argv, _cwd| {
             // Existing instance: focus the main window. Tauri's plugin
@@ -36,6 +42,7 @@ pub fn run() {
         .manage(AppState::new())
         .setup(|app| {
             use tauri::Emitter;
+            open_main_window(app)?;
             let handle = app.handle().clone();
             smriti::services::title_writer::on_written(move || {
                 let _ = handle.emit(crate::events::EV_TITLES_WRITTEN, ());
@@ -239,7 +246,7 @@ pub fn run() {
             commands::system::system_restart,
             commands::system::system_test_gpu_bridge,
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while building tauri application")
         .run(|app, event| {
             // Flush the open library's WAL into the main DB file before the
@@ -271,6 +278,21 @@ pub fn run() {
             }
         });
 }
+
+/// Opened here rather than by Tauri because the portable version keeps the
+/// window's storage (view state, map tiles) beside the program, and the
+/// config file can't name a folder outside the user's profile.
+fn open_main_window(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    for config in &app.config().app.windows {
+        let mut window = tauri::WebviewWindowBuilder::from_config(app, config)?;
+        if let Some(data) = smriti::portable::data_dir() {
+            window = window.data_directory(data.join("webview"));
+        }
+        window.build()?;
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod ipc_contract_tests {
     #[test]

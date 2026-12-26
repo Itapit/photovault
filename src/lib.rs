@@ -6,5 +6,6 @@ pub mod db;
 pub mod error;
 pub mod ml;
 pub mod models;
+pub mod portable;
 pub mod search;
 pub mod services;
