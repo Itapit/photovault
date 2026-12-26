@@ -193,3 +193,49 @@ async fn re_scan_does_not_create_duplicate_rows() {
         second.errors
     );
 }
+
+/// Extracting again a photo that can't be opened (drive unplugged) must keep
+/// the date and place already known, and a video keeps the length and size
+/// that only its poster gave.
+#[tokio::test(flavor = "multi_thread")]
+async fn metadata_already_known_survives_another_extraction() {
+    let (dir, db) = make_scannable_library();
+    std::fs::write(dir.path().join("clip.webm"), vec![0u8; 4096]).unwrap();
+    {
+        let guard = db.lock().await;
+        guard
+            .conn
+            .execute_batch(
+                "INSERT INTO photos (id, file_path, file_name, file_hash, file_size, media_type,
+                                     date_taken, gps_latitude, duration_ms, width)
+                 VALUES (1, 'gone.jpg', 'gone.jpg', 'h1', 1, 'photo', '2020-01-02T00:00:00+00:00', 32.1, NULL, 4000),
+                        (2, 'clip.webm', 'clip.webm', 'h2', 4096, 'video', NULL, NULL, 9000, 1920);",
+            )
+            .unwrap();
+    }
+    let (rx, handle) = smriti::services::metadata_processor::start_metadata_job(
+        dir.path().to_path_buf(),
+        db.clone(),
+        Arc::new(AtomicBool::new(false)),
+    );
+    tokio::spawn(async move { while rx.recv().await.is_ok() {} });
+    handle.await.unwrap();
+
+    let guard = db.lock().await;
+    type Row = (Option<String>, Option<f64>, Option<i64>, Option<i64>, bool);
+    let row = |id: i64| -> Row {
+        guard
+            .conn
+            .query_row(
+                "SELECT date_taken, gps_latitude, duration_ms, width, metadata_extracted
+                   FROM photos WHERE id = ?1",
+                [id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+            )
+            .unwrap()
+    };
+    let gone = row(1);
+    assert!(gone.0.is_some() && gone.1 == Some(32.1) && !gone.4);
+    let clip = row(2);
+    assert_eq!((clip.2, clip.3, clip.4), (Some(9000), Some(1920), true));
+}

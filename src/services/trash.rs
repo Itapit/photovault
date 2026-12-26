@@ -96,6 +96,15 @@ impl TrashService {
 
     pub fn restore_photo_ids(conn: &Connection, photo_ids: &[i64]) -> SqliteResult<Vec<i64>> {
         let tx = conn.unchecked_transaction()?;
+        let changed = Self::restore_photo_ids_tx(&tx, photo_ids)?;
+        tx.commit()?;
+        Ok(changed)
+    }
+
+    pub fn restore_photo_ids_tx(
+        tx: &rusqlite::Transaction<'_>,
+        photo_ids: &[i64],
+    ) -> SqliteResult<Vec<i64>> {
         let mut changed = Vec::new();
 
         for photo_id in photo_ids {
@@ -109,10 +118,39 @@ impl TrashService {
             }
         }
 
-        refresh_album_state_for_photos(&tx, &changed)?;
-        refresh_face_state_for_photos(&tx, &changed)?;
-        tx.commit()?;
+        refresh_album_state_for_photos(tx, &changed)?;
+        refresh_face_state_for_photos(tx, &changed)?;
         Ok(changed)
+    }
+
+    /// Trash photos whose files are gone, remembering that this is why.
+    /// Unlike photos the user threw away, they come back with their files.
+    pub fn trash_missing_tx(
+        tx: &rusqlite::Transaction<'_>,
+        photo_ids: &[i64],
+    ) -> SqliteResult<Vec<i64>> {
+        let changed = Self::trash_photo_ids_tx(tx, photo_ids)?;
+        Self::ensure_missing_table(tx)?;
+        for photo_id in &changed {
+            tx.execute(
+                "INSERT OR REPLACE INTO trash_missing_files (trash_id, photo_id)
+                 SELECT id, photo_id FROM trash WHERE photo_id = ?1",
+                [photo_id],
+            )?;
+        }
+        Ok(changed)
+    }
+
+    /// The trash entries made because a file was gone. Tied to the entry, not
+    /// the photo: restoring one and throwing it away by hand makes it an
+    /// ordinary one. Made on first use; older versions ignore it.
+    pub fn ensure_missing_table(conn: &Connection) -> SqliteResult<()> {
+        conn.execute_batch(
+            "CREATE TABLE IF NOT EXISTS trash_missing_files (
+                trash_id INTEGER PRIMARY KEY REFERENCES trash(id) ON DELETE CASCADE,
+                photo_id INTEGER NOT NULL
+            );",
+        )
     }
 
     pub fn permanent_delete(

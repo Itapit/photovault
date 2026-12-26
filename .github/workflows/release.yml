@@ -29,7 +29,7 @@ jobs:
                    "$(jq -r .version src-tauri/tauri.conf.json)"; do
             test "v$v" = "$GITHUB_REF_NAME" || { echo "::error::Version is $v, tag is $GITHUB_REF_NAME"; exit 1; }
           done
-          packs="$(grep -oE 'https://[^"]*/releases/download/assets-v[0-9]+' src/bootstrap.rs)"
+          packs="$(grep -m1 '^repository = ' Cargo.toml | cut -d'"' -f2)$(grep -oE '/releases/download/assets-v[0-9]+' src/bootstrap.rs)"
           curl -fsSL "$packs/SHA256SUMS" || { echo "::error::No feature packs at $packs. Run the Feature packs workflow and publish its draft first."; exit 1; }
 
   build:

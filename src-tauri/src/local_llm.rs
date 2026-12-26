@@ -33,6 +33,9 @@ struct Server {
 }
 
 static SERVER: Mutex<Option<Server>> = Mutex::new(None);
+/// Held while the server starts, so requests that arrive meanwhile wait for
+/// it rather than starting a second one or calling it before it answers.
+static STARTING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 /// The server and model files, when the Assistant add-on is installed.
 pub fn assets() -> Option<(PathBuf, PathBuf)> {
@@ -45,6 +48,7 @@ pub fn assets() -> Option<(PathBuf, PathBuf)> {
 
 /// The running server's OpenAI-style base URL, starting it if needed.
 pub async fn base_url() -> Result<String, String> {
+    let _starting = STARTING.lock().await;
     if let Some(url) = running_url() {
         return Ok(url);
     }

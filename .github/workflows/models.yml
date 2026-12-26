@@ -1,0 +1,51 @@
+name: Copy models
+
+# One-time setup: puts the model files in this repository's own `models-v1`
+# release, which the app (photo search) and the Feature packs workflow
+# download from. Run it by hand with the address of a release that has the
+# files. Every file must match its pinned SHA-256, so the source does not
+# have to be trusted. The release is left as a draft.
+
+on:
+  workflow_dispatch:
+    inputs:
+      source:
+        description: Address the files are under, such as https://github.com/<owner>/<repo>/releases/download/models-v1
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  copy:
+    name: Copy models
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download and check
+        env:
+          SOURCE: ${{ inputs.source }}
+        run: |
+          set -euo pipefail
+          mkdir out && cd out
+          cat > ../sums <<'EOF'
+          5838f7fe053675b1c7a08b633df49e7af5495cee0493c7dcf6697200b85b5b91  scrfd_10g_bnkps.onnx
+          dda24dadf2c66d5e92844ee79bf453d8584e585c36082de8c4e6145f2f1ba74f  adaface_ir101_webface12m.onnx
+          407540409acd5b96c7a8c212aba832c98c53377ac38d9f2ac0e6652eaab317dd  smriti-planner-q4_k_m.gguf
+          17d43a572605bd59a899f30d9b0571b274c8857bb558b51493e2f5529bdaa589  siglip2-b32-256-visual.onnx
+          380fb07481f172b294877bdcb51d1b1bef2260c17c852b4d3bb10e85ea668721  siglip2-b32-256-textual.onnx
+          220c63d496e0c14e63eb656c91e0215e926202e4c74b1f089e09f1920d779b04  siglip2-b32-256-tokenizer.json
+          EOF
+          while read -r _ name; do
+            curl -fsSL --retry 6 --retry-delay 2 --retry-all-errors -o "$name" "${SOURCE%/}/$name"
+          done < ../sums
+          sha256sum -c ../sums
+
+      # A pre-release, so "latest" stays the app.
+      - name: Draft the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create models-v1 --repo "$GITHUB_REPOSITORY" --draft --prerelease \
+            --target "$GITHUB_SHA" --title "Models (models-v1)" \
+            --notes "Model files Smriti's optional features are built from. The app fetches what it needs itself." \
+            out/*

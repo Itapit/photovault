@@ -124,6 +124,13 @@ async fn run_metadata_job(
                                     return (*id, file_hash.clone(), ExtractedMetadata::Skipped);
                                 }
                             };
+                        // The extractors answer "nothing found" for a file they
+                        // can't open. Recorded, that would erase the date and
+                        // place of every photo on a drive unplugged mid-run.
+                        if let Err(e) = std::fs::File::open(&abs) {
+                            tracing::debug!("metadata skipped {}: {e}", abs.display());
+                            return (*id, file_hash.clone(), ExtractedMetadata::Skipped);
+                        }
                         // A parser panic on one malformed file skips that
                         // file instead of failing the whole metadata pass.
                         let meta = std::panic::catch_unwind(|| {
@@ -208,11 +215,12 @@ async fn run_metadata_job(
                         lens_model = ?,
                         flash = ?,
                         gps_altitude = ?,
-                        width = ?,
-                        height = ?,
+                        width = COALESCE(?, width),
+                        height = COALESCE(?, height),
                         orientation = ?,
                         media_type = ?,
-                        duration_ms = ?,
+                        -- Known only once the poster is made, which happens once.
+                        duration_ms = COALESCE(?, duration_ms),
                         video_codec = ?,
                         audio_codec = ?,
                         frame_rate = ?,

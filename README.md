@@ -13,45 +13,12 @@
     server humming in a closet.
   </p>
 
-  <p>
-    <a href="https://github.com/ChivukulaVirinchi/photovault/releases/latest">
-      <img src="https://img.shields.io/github/v/release/ChivukulaVirinchi/photovault?display_name=tag&label=release" alt="Release">
-    </a>
-    <a href="https://github.com/ChivukulaVirinchi/photovault/actions/workflows/ci.yml">
-      <img src="https://img.shields.io/github/actions/workflow/status/ChivukulaVirinchi/photovault/ci.yml?branch=master&label=CI" alt="CI">
-    </a>
-    <a href="LICENSE">
-      <img src="https://img.shields.io/badge/license-Apache--2.0-466996" alt="Apache 2.0">
-    </a>
-    <a href="https://github.com/ChivukulaVirinchi/photovault/releases/latest">
-      <img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fchivukulavirinchi.github.io%2Fphotovault%2Fdownloads.json" alt="Installer downloads">
-    </a>
-    <a href="https://github.com/ChivukulaVirinchi/photovault/stargazers">
-      <img src="https://img.shields.io/github/stars/ChivukulaVirinchi/photovault?style=flat&color=466996" alt="Stars">
-    </a>
-    <a href="https://ko-fi.com/L4L11ZM53F">
-      <img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Support Smriti on Ko-fi">
-    </a>
-  </p>
+  <img src="website/featured.webp" alt="A tour of Smriti: the timeline, a photo, search, people, a collage, a memory, the map and an album" width="820">
 
   <p>
-    Featured on <a href="https://linuxunplugged.com/684"><strong>LINUX Unplugged #684</strong> — You Ain’t Ready For This Jelly</a> · September 13, 2026.
-  </p>
-
-  <a href="https://chivukulavirinchi.github.io/photovault/">
-    <img src="website/featured.webp" alt="A tour of Smriti: the timeline, a photo, search, people, a collage, a memory, the map and an album" width="820">
-  </a>
-
-  <p>
-    <a href="https://github.com/ChivukulaVirinchi/photovault/releases/latest"><strong>Download</strong></a>
+    <a href="https://github.com/Itapit/photovault/releases/latest"><strong>Download</strong></a>
     &nbsp;·&nbsp;
-    <a href="https://chivukulavirinchi.github.io/photovault/">Website</a>
-    &nbsp;·&nbsp;
-    <a href="https://chivukulavirinchi.github.io/photovault/docs/">Manual</a>
-    &nbsp;·&nbsp;
-    <a href="https://github.com/ChivukulaVirinchi/photovault/discussions">Discussions</a>
-    &nbsp;·&nbsp;
-    <a href="https://ko-fi.com/L4L11ZM53F">Support</a>
+    <a href="docs/README.md">Manual</a>
   </p>
 </div>
 
@@ -82,9 +49,9 @@ on your drive, in their folders, exactly as you left them.
 
 <table>
   <tr>
-    <td width="33%"><a href="https://chivukulavirinchi.github.io/photovault/"><img src="website/shot-timeline.jpg" alt="Smriti timeline view"></a></td>
-    <td width="33%"><a href="https://chivukulavirinchi.github.io/photovault/"><img src="website/shot-people.jpg" alt="Smriti people view"></a></td>
-    <td width="33%"><a href="https://chivukulavirinchi.github.io/photovault/"><img src="website/shot-map.jpg" alt="Smriti map view"></a></td>
+    <td width="33%"><img src="website/shot-timeline.jpg" alt="Smriti timeline view"></td>
+    <td width="33%"><img src="website/shot-people.jpg" alt="Smriti people view"></td>
+    <td width="33%"><img src="website/shot-map.jpg" alt="Smriti map view"></td>
   </tr>
   <tr>
     <td align="center"><sub><strong>Timeline</strong><br>20+ years of photos, sticky year headers, viewport-driven thumbs.</sub></td>
@@ -115,7 +82,7 @@ on your drive, in their folders, exactly as you left them.
 
 ## Install
 
-The **[Smriti website](https://chivukulavirinchi.github.io/photovault/#download)** detects your operating system and downloads the normal installer directly. Advanced package choices and checksums remain on the [latest release page](https://github.com/ChivukulaVirinchi/photovault/releases/latest).
+Installers and their checksums are on the [latest release page](https://github.com/Itapit/photovault/releases/latest).
 
 ### Windows
 
@@ -126,7 +93,7 @@ The **[Smriti website](https://chivukulavirinchi.github.io/photovault/#download)
 > Windows may show **Windows protected your PC**: click **More info** →
 > **Run anyway**, then approve **Install anyway** or the UAC prompt if shown.
 > Finish the installer and launch Smriti from the Start menu. Download only
-> from this website/GitHub; `SHA256SUMS` is published with every release.
+> from this repository; `SHA256SUMS` is published with every release.
 
 ### macOS
 
@@ -169,7 +136,7 @@ the matching upgrade command rather than self-replacing the binary.
 <summary><strong>Build from source</strong></summary>
 
 ```bash
-git clone https://github.com/ChivukulaVirinchi/photovault.git
+git clone https://github.com/Itapit/photovault.git
 cd photovault
 npm ci --prefix src-ui
 ./scripts/dev.sh            # Linux / macOS
@@ -253,31 +220,19 @@ Full disclosure, request by request: [PRIVACY.md](PRIVACY.md).
 
 ## Documentation
 
-Full user guide and contributor docs are published at
-**[chivukulavirinchi.github.io/photovault](https://chivukulavirinchi.github.io/photovault/)**.
+The user guide and contributor docs are in [`docs/`](docs/README.md).
 
-- [Getting Started](https://chivukulavirinchi.github.io/photovault/docs/user-guide/getting-started.html)
-- [Indexing Photos](https://chivukulavirinchi.github.io/photovault/docs/user-guide/indexing.html)
-- [People and Faces](https://chivukulavirinchi.github.io/photovault/docs/user-guide/people.html)
+- [Getting Started](docs/user-guide/getting-started.md)
+- [Indexing Photos](docs/user-guide/indexing.md)
+- [People and Faces](docs/user-guide/people.md)
 - [Build Guide](docs/BUILD.md)
 - [Architecture Overview](docs/architecture/overview.md)
-- [API Reference (rustdoc)](https://chivukulavirinchi.github.io/photovault/api/)
 
 ## Community
 
-- **[GitHub Discussions](https://github.com/ChivukulaVirinchi/photovault/discussions)** — questions, feature ideas, show-and-tell.
-- **[Issues](https://github.com/ChivukulaVirinchi/photovault/issues)** — bug reports and feature requests, via the templates.
+- **[Issues](https://github.com/Itapit/photovault/issues)** — bug reports and feature requests, via the templates.
 - **[CONTRIBUTING.md](CONTRIBUTING.md)** — dev setup, commit style, CI gates, architectural rules.
-- **[Security advisories](https://github.com/ChivukulaVirinchi/photovault/security/advisories/new)** — private reporting path for vulnerabilities (see [SECURITY.md](SECURITY.md)).
-
-## Support
-
-Smriti is free and Apache-2.0 licensed. If it's useful to you, a
-small contribution helps keep it maintained:
-
-[![Sponsor on GitHub](https://img.shields.io/badge/sponsor-on%20GitHub-466996?style=flat)](https://github.com/sponsors/ChivukulaVirinchi)
-&nbsp;
-[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/L4L11ZM53F)
+- **[Security advisories](https://github.com/Itapit/photovault/security/advisories/new)** — private reporting path for vulnerabilities (see [SECURITY.md](SECURITY.md)).
 
 > **Note on models.** The face detection + recognition models come from
 > [InsightFace](https://github.com/deepinsight/insightface). They are not
@@ -298,6 +253,9 @@ small contribution helps keep it maintained:
 - [OpenStreetMap](https://www.openstreetmap.org/) — map tiles
 
 ## License
+
+This is an independent version of Smriti, created by Virinchi Chivukula,
+Chekka Umesh Kumar and the Smriti contributors, and changed since.
 
 [Apache License 2.0](LICENSE). See
 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) for the full

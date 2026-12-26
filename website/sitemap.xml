@@ -3,7 +3,7 @@
 
   <!-- Home -->
   <url>
-    <loc>https://chivukulavirinchi.github.io/photovault/</loc>
+    <loc>https://itapit.github.io/photovault/</loc>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
   </url>
@@ -12,12 +12,12 @@
 
   <!-- Long-form pages targeting the queries people search while choosing. -->
   <url>
-    <loc>https://chivukulavirinchi.github.io/photovault/photos-without-a-server.html</loc>
+    <loc>https://itapit.github.io/photovault/photos-without-a-server.html</loc>
     <changefreq>monthly</changefreq>
     <priority>0.9</priority>
   </url>
   <url>
-    <loc>https://chivukulavirinchi.github.io/photovault/organise-photos-external-drive.html</loc>
+    <loc>https://itapit.github.io/photovault/organise-photos-external-drive.html</loc>
     <changefreq>monthly</changefreq>
     <priority>0.9</priority>
   </url>
@@ -26,48 +26,48 @@
        These are served by the docs site once GitHub Pages is
        configured to render docs/ as HTML. -->
   <url>
-    <loc>https://chivukulavirinchi.github.io/photovault/docs/</loc>
+    <loc>https://itapit.github.io/photovault/docs/</loc>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://chivukulavirinchi.github.io/photovault/docs/user-guide/getting-started.html</loc>
+    <loc>https://itapit.github.io/photovault/docs/user-guide/getting-started.html</loc>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
   </url>
   <!-- Highest-intent migration page: people actively leaving Google Photos. -->
   <url>
-    <loc>https://chivukulavirinchi.github.io/photovault/docs/user-guide/google-photos-import.html</loc>
+    <loc>https://itapit.github.io/photovault/docs/user-guide/google-photos-import.html</loc>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://chivukulavirinchi.github.io/photovault/docs/user-guide/indexing.html</loc>
+    <loc>https://itapit.github.io/photovault/docs/user-guide/indexing.html</loc>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
-    <loc>https://chivukulavirinchi.github.io/photovault/docs/user-guide/people.html</loc>
+    <loc>https://itapit.github.io/photovault/docs/user-guide/people.html</loc>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
-    <loc>https://chivukulavirinchi.github.io/photovault/docs/user-guide/search.html</loc>
+    <loc>https://itapit.github.io/photovault/docs/user-guide/search.html</loc>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
-    <loc>https://chivukulavirinchi.github.io/photovault/docs/user-guide/faq.html</loc>
+    <loc>https://itapit.github.io/photovault/docs/user-guide/faq.html</loc>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
-    <loc>https://chivukulavirinchi.github.io/photovault/docs/user-guide/troubleshooting.html</loc>
+    <loc>https://itapit.github.io/photovault/docs/user-guide/troubleshooting.html</loc>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
-    <loc>https://chivukulavirinchi.github.io/photovault/docs/user-guide/settings.html</loc>
+    <loc>https://itapit.github.io/photovault/docs/user-guide/settings.html</loc>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
   </url>
