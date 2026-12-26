@@ -258,7 +258,13 @@ async fn blocking<T: Send + 'static>(
 
 /// `Pictures/Smriti Collages`, falling back to `~/Pictures` and then
 /// Documents on systems without a configured Pictures folder.
+///
+/// The portable version saves beside the program, so collages stay on the
+/// drive too.
 fn collage_dir(app: &AppHandle) -> CommandResult<PathBuf> {
+    if let Some(app_dir) = smriti::portable::app_dir() {
+        return Ok(app_dir.join(COLLAGE_FOLDER));
+    }
     let base = app
         .path()
         .picture_dir()

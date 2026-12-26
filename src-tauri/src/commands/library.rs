@@ -408,6 +408,7 @@ pub async fn library_open(
         .await
         .ok();
     });
+    tracing::info!("Library opened: {}", drive_root.display());
     Ok(LibraryOpenResult {
         drive_root: drive_root.display().to_string(),
         photo_count,
@@ -629,7 +630,13 @@ fn prepare_library_database(
             //     to a second drive. Now the warning is real, because the two
             //     catalogs can diverge, so report it and leave the stored
             //     value alone.
-            let stored_still_exists = std::path::Path::new(&stored).exists();
+            //
+            //     Not for the portable version's own drive: its letter
+            //     changes from computer to computer, and the old one may
+            //     belong to an unrelated drive with a folder of that name.
+            let on_app_drive =
+                smriti::portable::drive().is_some_and(|drive| drive_root.starts_with(drive));
+            let stored_still_exists = !on_app_drive && std::path::Path::new(&stored).exists();
             if !stored_still_exists {
                 tracing::info!(
                     previous_root = %stored,

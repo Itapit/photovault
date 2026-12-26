@@ -866,7 +866,7 @@
             : "Turn on if this library is on a NAS or network share that Smriti didn't recognise."}
         </p>
       {/if}
-      {#if cacheLocation}
+      {#if cacheLocation && !cacheLocation.portable}
         {@const c = cacheLocation}
         <div class="subsection">
           <div class="section-heading-row">

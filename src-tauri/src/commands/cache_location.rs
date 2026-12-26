@@ -55,6 +55,8 @@ pub struct CacheLocationDto {
     pub default_folder: Option<String>,
     /// The library is on a removable drive, where this helps most.
     pub library_on_removable_drive: bool,
+    /// The portable version always keeps them in the library.
+    pub portable: bool,
 }
 
 #[tauri::command]
@@ -75,6 +77,7 @@ pub async fn library_cache_location(state: State<'_, AppState>) -> CommandResult
         folder: folder.map(|f| f.display().to_string()),
         default_folder: cache_location::default_base(&id).map(|f| f.display().to_string()),
         library_on_removable_drive: removable,
+        portable: smriti::portable::is_portable(),
     })
 }
 
@@ -109,7 +112,13 @@ pub async fn library_cache_location_set(
 /// disk. When a library there has no choice recorded on this computer,
 /// move its caches here once, in the background. Choosing "keep in the
 /// library" in Settings is remembered and respected.
+///
+/// Never from the portable version, which leaves nothing on the computers it
+/// visits.
 pub async fn keep_local_if_external(app: &AppHandle) {
+    if smriti::portable::is_portable() {
+        return;
+    }
     let state = app.state::<AppState>();
     let (root, db) = {
         let guard = state.library.read().await;
@@ -144,6 +153,12 @@ async fn start_move(
     state: &AppState,
     args: CacheLocationSetArgs,
 ) -> CommandResult<JobIdDto> {
+    if args.on_this_computer && smriti::portable::is_portable() {
+        return Err(CommandError::Validation {
+            field: "on_this_computer".into(),
+            reason: "the portable version keeps thumbnails in the library".into(),
+        });
+    }
     let app = app.clone();
     let _lifecycle = state.library_lifecycle.lock().await;
     let (root, db, thumbnails) = {

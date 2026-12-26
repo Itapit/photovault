@@ -47,6 +47,7 @@ pub(crate) const SKIP_DIRECTORIES: &[&str] = &[
     "Thumbs.db",
     ".thumbnails",
     "@eaDir", // Synology thumbnails
+    crate::portable::DATA_FOLDER,
 ];
 
 /// Minimum file size to consider (1 KB). Skips thumbnails and junk

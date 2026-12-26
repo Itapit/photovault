@@ -76,6 +76,10 @@ fn install_panic_log() {
 }
 
 fn crash_log_path() -> Option<std::path::PathBuf> {
+    if let Some(data) = smriti::portable::data_dir() {
+        let _ = std::fs::create_dir_all(data);
+        return Some(data.join("crash.log"));
+    }
     // Try a stable user-scoped location first. dirs is already a
     // transitive dep via Tauri, but we avoid adding it here and use
     // env vars to stay zero-dep.
