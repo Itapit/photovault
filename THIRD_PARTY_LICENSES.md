@@ -2,6 +2,13 @@
 
 Smriti uses the following third-party assets and dependencies.
 
+## Original project
+
+This version is based on [Smriti](https://github.com/ChivukulaVirinchi/photovault)
+and has been modified since.
+- License: [Apache License 2.0](LICENSE)
+- Copyright: 2026, Virinchi Chivukula and Smriti contributors
+
 ## Data
 
 ### GeoNames

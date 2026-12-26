@@ -1,5 +1,9 @@
 # Contributing to Smriti
 
+This is [Itamar's version](README.md#credits) of Smriti, developed separately
+from the original project. Issues and pull requests for this version belong in
+[this repository](https://github.com/Itapit/photovault).
+
 ## Setup
 
 Use [Build from Source](docs/BUILD.md) for platform dependencies and
