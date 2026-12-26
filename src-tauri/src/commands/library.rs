@@ -408,6 +408,7 @@ pub async fn library_open(
         .await
         .ok();
     });
+    tracing::info!("Library opened: {}", drive_root.display());
     Ok(LibraryOpenResult {
         drive_root: drive_root.display().to_string(),
         photo_count,

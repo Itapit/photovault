@@ -26,30 +26,47 @@ $bitmap.Dispose()
 $profileFolders = "$env:APPDATA\smriti", "$env:LOCALAPPDATA\Smriti", "$env:LOCALAPPDATA\in.smriti.app", "$env:LOCALAPPDATA\in.smriti.app.portable"
 $before = @($profileFolders | Where-Object { Test-Path $_ })
 
-foreach ($letter in "S:", "T:") {
+# Window processes that still use this drive's SmritiData.
+function Get-Webview {
+    Get-CimInstance Win32_Process -Filter "Name = 'msedgewebview2.exe'" |
+        Where-Object CommandLine -like "*SmritiData*"
+}
+
+$round = 0
+foreach ($letter in "S:", "T:", "S:", "T:") {
+    $round++
     subst $letter $disk
     if ($LASTEXITCODE -ne 0) { throw "Couldn't map $letter" }
+    # The app's own log says when the library is open. File times don't:
+    # Windows updates them late while a file is in use.
+    $log = Join-Path ([IO.Path]::GetTempPath()) "smriti-$PID-$round.log"
+    $app = $null
+    $works = $false
     try {
-        $started = Get-Date
-        $app = Start-Process "$letter\Smriti\Smriti.exe" -WorkingDirectory "$letter\Smriti" -PassThru
-        # The library database is touched once the window is up and its page
-        # has asked for the remembered library.
-        $db = "$letter\Photos\.photovault"
+        $app = Start-Process "$letter\Smriti\Smriti.exe" -WorkingDirectory "$letter\Smriti" -RedirectStandardError $log -PassThru
         $opened = $false
         for ($i = 0; $i -lt 60 -and -not $opened -and -not $app.HasExited; $i++) {
             Start-Sleep -Seconds 1
-            $opened = [bool](Get-ChildItem $db -File -Force -ErrorAction SilentlyContinue | Where-Object LastWriteTime -ge $started)
+            $opened = [bool](Select-String -LiteralPath $log -SimpleMatch "Library opened: $letter\Photos" -Quiet)
         }
         if ($app.HasExited) { throw "Smriti closed by itself from ${letter}, exit code $($app.ExitCode)" }
         if (-not $opened) { throw "The library didn't open from $letter" }
         Start-Sleep -Seconds 5
-        if (-not $app.CloseMainWindow() -or -not $app.WaitForExit(30000)) {
-            $app.Kill()
-            throw "Smriti didn't close from $letter"
-        }
-        "Opened the library from $letter"
+        if (-not $app.CloseMainWindow() -or -not $app.WaitForExit(30000)) { throw "Smriti didn't close from $letter" }
+        # Windows won't eject a drive while the window's processes use it.
+        $wait = [Diagnostics.Stopwatch]::StartNew()
+        while ((Get-Webview) -and $wait.Elapsed.TotalSeconds -lt 30) { Start-Sleep -Milliseconds 250 }
+        if (Get-Webview) { throw "The drive is still in use 30 seconds after closing" }
+        "Round ${round}: opened from $letter after about $i s, drive free $([math]::Round($wait.Elapsed.TotalSeconds, 1)) s after closing"
+        $works = $true
     } finally {
-        if (Test-Path "$letter\Smriti\SmritiData\crash.log") { Get-Content "$letter\Smriti\SmritiData\crash.log" }
+        if (-not $works) {
+            "--- Smriti's log"; Get-Content $log
+            "--- Window processes"; Get-Webview | ForEach-Object { "$($_.ProcessId) $($_.CommandLine)" }
+            "--- Library files"; Get-ChildItem -Force "$letter\Photos\.photovault" | Out-String
+            if ($app -and -not $app.HasExited) { $app.Kill() }
+        }
+        if (Test-Path "$letter\Smriti\SmritiData\crash.log") { "--- crash.log"; Get-Content "$letter\Smriti\SmritiData\crash.log" }
         subst $letter /d
     }
 }
