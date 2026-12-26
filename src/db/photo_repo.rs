@@ -458,349 +458,6 @@ impl<'a> PhotoRepo<'a> {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::db::schema::create_schema;
-    use rusqlite::Connection;
-
-    #[test]
-    fn timeline_year_counts_match_timeline_order_and_total() {
-        let conn = Connection::open_in_memory().unwrap();
-        create_schema(&conn).unwrap();
-        for (id, date, trashed) in [
-            (1, Some("2019-05-01T10:00:00"), false),
-            (2, Some("2021-01-02T10:00:00"), false),
-            (3, Some("2021-12-31T23:00:00"), false),
-            (4, None, false),
-            (5, Some("2021-06-01T10:00:00"), true),
-        ] {
-            conn.execute(
-                "INSERT INTO photos (id, file_path, file_name, file_hash, file_size, date_taken, is_trashed)
-                 VALUES (?1, ?2, ?2, ?2, 2048, ?3, ?4)",
-                params![id, format!("p{id}.jpg"), date, trashed],
-            )
-            .unwrap();
-        }
-        let repo = PhotoRepo::new(&conn);
-        let counts = repo.timeline_year_counts(true).unwrap();
-        assert_eq!(counts, vec![(Some(2021), 2), (Some(2019), 1), (None, 1)]);
-        let sum: i64 = counts.iter().map(|(_, n)| n).sum();
-        assert_eq!(sum, repo.count_timeline_visible(true).unwrap());
-    }
-
-    #[test]
-    fn insert_batch_stub_counts_only_new_rows() {
-        let conn = Connection::open_in_memory().unwrap();
-        create_schema(&conn).unwrap();
-        let repo = PhotoRepo::new(&conn);
-        let photo = PhotoInsert {
-            relative_path: "img.jpg".into(),
-            file_name: "img.jpg".into(),
-            file_hash: "hash".into(),
-            file_size: 12,
-            file_mtime: Some(100),
-            date_taken: None,
-            date_taken_source: None,
-            gps_latitude: None,
-            gps_longitude: None,
-            location_city: None,
-            location_country: None,
-            camera_make: None,
-            camera_model: None,
-            iso: None,
-            aperture: None,
-            shutter_speed: None,
-            focal_length: None,
-            lens_model: None,
-            flash: None,
-            gps_altitude: None,
-            width: None,
-            height: None,
-            orientation: 1,
-            media_type: MediaType::Photo,
-            duration_ms: None,
-            video_codec: None,
-            audio_codec: None,
-            frame_rate: None,
-            bitrate: None,
-            has_audio: false,
-        };
-
-        assert_eq!(
-            repo.insert_batch_stub(std::slice::from_ref(&photo))
-                .unwrap(),
-            1
-        );
-        assert_eq!(repo.insert_batch_stub(&[photo]).unwrap(), 0);
-    }
-
-    #[test]
-    fn list_after_by_person_uses_valid_stack_aliases() {
-        let conn = Connection::open_in_memory().unwrap();
-        create_schema(&conn).unwrap();
-        conn.execute(
-            "INSERT INTO face_clusters (id, face_count, photo_count) VALUES (7, 1, 1)",
-            [],
-        )
-        .unwrap();
-        conn.execute(
-            "INSERT INTO photos (id, file_path, file_name, file_hash, file_size, date_taken, is_trashed)
-             VALUES (1, 'img.jpg', 'img.jpg', 'hash', 12, '2024-01-01T00:00:00Z', 0)",
-            [],
-        )
-        .unwrap();
-        conn.execute(
-            "INSERT INTO faces (photo_id, bbox_x, bbox_y, bbox_width, bbox_height, embedding, cluster_id, confidence)
-             VALUES (1, 0.0, 0.0, 0.1, 0.1, zeroblob(16), 7, 0.9)",
-            [],
-        )
-        .unwrap();
-
-        let rows = PhotoRepo::new(&conn)
-            .list_after_by_person(7, None, 10)
-            .unwrap();
-        assert_eq!(rows.len(), 1);
-        assert_eq!(rows[0].id, 1);
-        assert!(rows[0].stack_id.is_none());
-    }
-
-    #[test]
-    fn list_after_by_person_includes_inferred_identity_photos() {
-        let conn = Connection::open_in_memory().unwrap();
-        create_schema(&conn).unwrap();
-        conn.execute(
-            "INSERT INTO face_clusters (id, face_count, photo_count) VALUES (7, 1, 2)",
-            [],
-        )
-        .unwrap();
-        conn.execute(
-            "INSERT INTO photos (id, file_path, file_name, file_hash, file_size, date_taken, is_trashed)
-             VALUES
-             (1, 'direct.jpg', 'direct.jpg', 'hash-direct', 12, '2024-02-01T00:00:00Z', 0),
-             (2, 'inferred.jpg', 'inferred.jpg', 'hash-inferred', 12, '2024-01-01T00:00:00Z', 0)",
-            [],
-        )
-        .unwrap();
-        conn.execute(
-            "INSERT INTO faces (photo_id, bbox_x, bbox_y, bbox_width, bbox_height, embedding, cluster_id, confidence)
-             VALUES (1, 0.0, 0.0, 0.1, 0.1, zeroblob(16), 7, 0.9)",
-            [],
-        )
-        .unwrap();
-        conn.execute(
-            "INSERT INTO photo_inferred_identities (photo_id, cluster_id, source_photo_id, confidence)
-             VALUES (2, 7, 1, 0.8)",
-            [],
-        )
-        .unwrap();
-
-        let ids = PhotoRepo::new(&conn)
-            .list_after_by_person(7, None, 10)
-            .unwrap()
-            .into_iter()
-            .map(|p| p.id)
-            .collect::<Vec<_>>();
-
-        assert_eq!(ids, vec![1, 2]);
-    }
-
-    #[test]
-    fn favorites_summary_only_exists_for_visible_favorites() {
-        let conn = Connection::open_in_memory().unwrap();
-        create_schema(&conn).unwrap();
-        conn.execute(
-            "INSERT INTO photos (id, file_path, file_name, file_hash, file_size, date_taken, thumbnail_path, is_favorite, is_trashed)
-             VALUES
-             (1, 'a.jpg', 'a.jpg', 'hash-a', 12, '2024-01-01T00:00:00Z', 'thumb-a.jpg', 1, 0),
-             (2, 'b.jpg', 'b.jpg', 'hash-b', 12, '2024-02-01T00:00:00Z', 'thumb-b.jpg', 1, 1),
-             (3, 'c.jpg', 'c.jpg', 'hash-c', 12, '2024-03-01T00:00:00Z', 'thumb-c.jpg', 0, 0)",
-            [],
-        )
-        .unwrap();
-
-        let repo = PhotoRepo::new(&conn);
-        let summary = repo.favorites_album_summary().unwrap().unwrap();
-        assert_eq!(summary.0, 1);
-        assert_eq!(summary.1, Some(1));
-        assert_eq!(summary.2.as_deref(), Some("thumb-a.jpg"));
-
-        repo.set_favorite(1, false).unwrap();
-        assert!(repo.favorites_album_summary().unwrap().is_none());
-    }
-
-    #[test]
-    fn timeline_neighbors_follow_timeline_order_and_skip_trash() {
-        let conn = Connection::open_in_memory().unwrap();
-        create_schema(&conn).unwrap();
-        conn.execute(
-            "INSERT INTO photos (id, file_path, file_name, file_hash, file_size, date_taken, is_trashed)
-             VALUES
-             (1, 'a.jpg', 'a.jpg', 'hash-a', 12, '2025-01-02T00:00:00Z', 0),
-             (2, 'b.jpg', 'b.jpg', 'hash-b', 12, '2025-01-01T00:00:00Z', 0),
-             (3, 'c.jpg', 'c.jpg', 'hash-c', 12, '2024-12-31T00:00:00Z', 1),
-             (4, 'd.jpg', 'd.jpg', 'hash-d', 12, NULL, 0)",
-            [],
-        )
-        .unwrap();
-
-        let repo = PhotoRepo::new(&conn);
-        let n = repo.timeline_neighbors(2, false).unwrap().unwrap();
-        assert_eq!(n.prev_id, Some(1));
-        assert_eq!(n.next_id, Some(4));
-
-        let null_n = repo.timeline_neighbors(4, false).unwrap().unwrap();
-        assert_eq!(null_n.prev_id, Some(2));
-        assert_eq!(null_n.next_id, None);
-    }
-
-    #[test]
-    fn list_at_offset_uses_timeline_order_and_skip_trash() {
-        let conn = Connection::open_in_memory().unwrap();
-        create_schema(&conn).unwrap();
-        conn.execute(
-            "INSERT INTO photos (id, file_path, file_name, file_hash, file_size, date_taken, is_trashed)
-             VALUES
-             (1, 'a.jpg', 'a.jpg', 'hash-a', 12, '2025-01-04T00:00:00Z', 0),
-             (2, 'b.jpg', 'b.jpg', 'hash-b', 12, '2025-01-03T00:00:00Z', 0),
-             (3, 'c.jpg', 'c.jpg', 'hash-c', 12, '2025-01-02T00:00:00Z', 1),
-             (4, 'd.jpg', 'd.jpg', 'hash-d', 12, '2025-01-01T00:00:00Z', 0),
-             (5, 'e.jpg', 'e.jpg', 'hash-e', 12, NULL, 0)",
-            [],
-        )
-        .unwrap();
-
-        let rows = PhotoRepo::new(&conn)
-            .list_at_offset(1, 2, false, false)
-            .unwrap();
-        assert_eq!(rows.iter().map(|p| p.id).collect::<Vec<_>>(), vec![2, 4]);
-    }
-
-    #[test]
-    fn list_after_by_date_uses_half_open_end() {
-        let conn = Connection::open_in_memory().unwrap();
-        create_schema(&conn).unwrap();
-        conn.execute(
-            "INSERT INTO photos (id, file_path, file_name, file_hash, file_size, date_taken, is_trashed)
-             VALUES
-             (1, 'a.jpg', 'a.jpg', 'hash-a', 12, '2025-01-01T23:59:59Z', 0),
-             (2, 'b.jpg', 'b.jpg', 'hash-b', 12, '2025-01-02T00:00:00Z', 0)",
-            [],
-        )
-        .unwrap();
-
-        let rows = PhotoRepo::new(&conn)
-            .list_after_by_date("2025-01-01T00:00:00Z", "2025-01-02T00:00:00Z", None, 10)
-            .unwrap();
-        assert_eq!(rows.iter().map(|p| p.id).collect::<Vec<_>>(), vec![1]);
-    }
-
-    #[test]
-    fn timeline_neighbors_hide_non_cover_stack_members_when_enabled() {
-        let conn = Connection::open_in_memory().unwrap();
-        create_schema(&conn).unwrap();
-        conn.execute(
-            "INSERT INTO photos (id, file_path, file_name, file_hash, file_size, date_taken, is_trashed)
-             VALUES
-             (1, 'a.jpg', 'a.jpg', 'hash-a', 12, '2025-01-04T00:00:00Z', 0),
-             (2, 'b.jpg', 'b.jpg', 'hash-b', 12, '2025-01-03T00:00:00Z', 0),
-             (3, 'c.jpg', 'c.jpg', 'hash-c', 12, '2025-01-02T00:00:00Z', 0),
-             (4, 'd.jpg', 'd.jpg', 'hash-d', 12, '2025-01-01T00:00:00Z', 0)",
-            [],
-        )
-        .unwrap();
-        conn.execute(
-            "INSERT INTO photo_stacks (id, kind, source_group_id, cover_photo_id)
-             VALUES (10, 'burst', 99, 2)",
-            [],
-        )
-        .unwrap();
-        conn.execute(
-            "INSERT INTO photo_stack_members (stack_id, photo_id, is_cover)
-             VALUES (10, 2, 1), (10, 3, 0)",
-            [],
-        )
-        .unwrap();
-
-        let repo = PhotoRepo::new(&conn);
-        let n = repo.timeline_neighbors(2, true).unwrap().unwrap();
-        assert_eq!(n.prev_id, Some(1));
-        assert_eq!(n.next_id, Some(4));
-
-        let unstacked = repo.timeline_neighbors(2, false).unwrap().unwrap();
-        assert_eq!(unstacked.next_id, Some(3));
-    }
-
-    #[test]
-    fn stacked_timeline_counts_only_live_members() {
-        let conn = Connection::open_in_memory().unwrap();
-        create_schema(&conn).unwrap();
-        conn.execute(
-            "INSERT INTO photos (id, file_path, file_name, file_hash, file_size, date_taken, is_trashed)
-             VALUES
-             (1, 'a.jpg', 'a.jpg', 'hash-a', 12, '2025-01-04T00:00:00Z', 0),
-             (2, 'b.jpg', 'b.jpg', 'hash-b', 12, '2025-01-03T00:00:00Z', 0),
-             (3, 'c.jpg', 'c.jpg', 'hash-c', 12, '2025-01-02T00:00:00Z', 1),
-             (4, 'd.jpg', 'd.jpg', 'hash-d', 12, '2025-01-01T00:00:00Z', 0)",
-            [],
-        )
-        .unwrap();
-        conn.execute(
-            "INSERT INTO photo_stacks (id, kind, source_group_id, cover_photo_id)
-             VALUES (10, 'burst', 99, 2)",
-            [],
-        )
-        .unwrap();
-        conn.execute(
-            "INSERT INTO photo_stack_members (stack_id, photo_id, is_cover)
-             VALUES (10, 2, 1), (10, 3, 0), (10, 4, 0)",
-            [],
-        )
-        .unwrap();
-
-        let repo = PhotoRepo::new(&conn);
-        let rows = repo.list_after(None, 10, false, true).unwrap();
-        let stacked = rows.iter().find(|p| p.id == 2).unwrap();
-        assert_eq!(stacked.stack_member_count, Some(2));
-        assert!(rows.iter().all(|p| p.id != 4));
-    }
-
-    #[test]
-    fn stacked_timeline_ignores_stack_when_cover_is_trashed() {
-        let conn = Connection::open_in_memory().unwrap();
-        create_schema(&conn).unwrap();
-        conn.execute(
-            "INSERT INTO photos (id, file_path, file_name, file_hash, file_size, date_taken, is_trashed)
-             VALUES
-             (1, 'a.jpg', 'a.jpg', 'hash-a', 12, '2025-01-04T00:00:00Z', 0),
-             (2, 'b.jpg', 'b.jpg', 'hash-b', 12, '2025-01-03T00:00:00Z', 1),
-             (3, 'c.jpg', 'c.jpg', 'hash-c', 12, '2025-01-02T00:00:00Z', 0)",
-            [],
-        )
-        .unwrap();
-        conn.execute(
-            "INSERT INTO photo_stacks (id, kind, source_group_id, cover_photo_id)
-             VALUES (10, 'burst', 99, 2)",
-            [],
-        )
-        .unwrap();
-        conn.execute(
-            "INSERT INTO photo_stack_members (stack_id, photo_id, is_cover)
-             VALUES (10, 2, 1), (10, 3, 0)",
-            [],
-        )
-        .unwrap();
-
-        let repo = PhotoRepo::new(&conn);
-        let rows = repo.list_after(None, 10, false, true).unwrap();
-        let photo = rows.iter().find(|p| p.id == 3).unwrap();
-        assert_eq!(photo.stack_id, None);
-
-        let neighbors = repo.timeline_neighbors(1, true).unwrap().unwrap();
-        assert_eq!(neighbors.next_id, Some(3));
-    }
-}
-
 /// Convert a database row to a Photo struct.
 ///
 /// The selected columns must match the ordering used by `PhotoRepo`.
@@ -1517,5 +1174,348 @@ impl<'a> PhotoRepo<'a> {
             .query_map(params![north, south, west, east, cap], row_to_photo_lite)?
             .collect::<SqliteResult<Vec<_>>>()?;
         Ok(rows)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::schema::create_schema;
+    use rusqlite::Connection;
+
+    #[test]
+    fn timeline_year_counts_match_timeline_order_and_total() {
+        let conn = Connection::open_in_memory().unwrap();
+        create_schema(&conn).unwrap();
+        for (id, date, trashed) in [
+            (1, Some("2019-05-01T10:00:00"), false),
+            (2, Some("2021-01-02T10:00:00"), false),
+            (3, Some("2021-12-31T23:00:00"), false),
+            (4, None, false),
+            (5, Some("2021-06-01T10:00:00"), true),
+        ] {
+            conn.execute(
+                "INSERT INTO photos (id, file_path, file_name, file_hash, file_size, date_taken, is_trashed)
+                 VALUES (?1, ?2, ?2, ?2, 2048, ?3, ?4)",
+                params![id, format!("p{id}.jpg"), date, trashed],
+            )
+            .unwrap();
+        }
+        let repo = PhotoRepo::new(&conn);
+        let counts = repo.timeline_year_counts(true).unwrap();
+        assert_eq!(counts, vec![(Some(2021), 2), (Some(2019), 1), (None, 1)]);
+        let sum: i64 = counts.iter().map(|(_, n)| n).sum();
+        assert_eq!(sum, repo.count_timeline_visible(true).unwrap());
+    }
+
+    #[test]
+    fn insert_batch_stub_counts_only_new_rows() {
+        let conn = Connection::open_in_memory().unwrap();
+        create_schema(&conn).unwrap();
+        let repo = PhotoRepo::new(&conn);
+        let photo = PhotoInsert {
+            relative_path: "img.jpg".into(),
+            file_name: "img.jpg".into(),
+            file_hash: "hash".into(),
+            file_size: 12,
+            file_mtime: Some(100),
+            date_taken: None,
+            date_taken_source: None,
+            gps_latitude: None,
+            gps_longitude: None,
+            location_city: None,
+            location_country: None,
+            camera_make: None,
+            camera_model: None,
+            iso: None,
+            aperture: None,
+            shutter_speed: None,
+            focal_length: None,
+            lens_model: None,
+            flash: None,
+            gps_altitude: None,
+            width: None,
+            height: None,
+            orientation: 1,
+            media_type: MediaType::Photo,
+            duration_ms: None,
+            video_codec: None,
+            audio_codec: None,
+            frame_rate: None,
+            bitrate: None,
+            has_audio: false,
+        };
+
+        assert_eq!(
+            repo.insert_batch_stub(std::slice::from_ref(&photo))
+                .unwrap(),
+            1
+        );
+        assert_eq!(repo.insert_batch_stub(&[photo]).unwrap(), 0);
+    }
+
+    #[test]
+    fn list_after_by_person_uses_valid_stack_aliases() {
+        let conn = Connection::open_in_memory().unwrap();
+        create_schema(&conn).unwrap();
+        conn.execute(
+            "INSERT INTO face_clusters (id, face_count, photo_count) VALUES (7, 1, 1)",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO photos (id, file_path, file_name, file_hash, file_size, date_taken, is_trashed)
+             VALUES (1, 'img.jpg', 'img.jpg', 'hash', 12, '2024-01-01T00:00:00Z', 0)",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO faces (photo_id, bbox_x, bbox_y, bbox_width, bbox_height, embedding, cluster_id, confidence)
+             VALUES (1, 0.0, 0.0, 0.1, 0.1, zeroblob(16), 7, 0.9)",
+            [],
+        )
+        .unwrap();
+
+        let rows = PhotoRepo::new(&conn)
+            .list_after_by_person(7, None, 10)
+            .unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].id, 1);
+        assert!(rows[0].stack_id.is_none());
+    }
+
+    #[test]
+    fn list_after_by_person_includes_inferred_identity_photos() {
+        let conn = Connection::open_in_memory().unwrap();
+        create_schema(&conn).unwrap();
+        conn.execute(
+            "INSERT INTO face_clusters (id, face_count, photo_count) VALUES (7, 1, 2)",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO photos (id, file_path, file_name, file_hash, file_size, date_taken, is_trashed)
+             VALUES
+             (1, 'direct.jpg', 'direct.jpg', 'hash-direct', 12, '2024-02-01T00:00:00Z', 0),
+             (2, 'inferred.jpg', 'inferred.jpg', 'hash-inferred', 12, '2024-01-01T00:00:00Z', 0)",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO faces (photo_id, bbox_x, bbox_y, bbox_width, bbox_height, embedding, cluster_id, confidence)
+             VALUES (1, 0.0, 0.0, 0.1, 0.1, zeroblob(16), 7, 0.9)",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO photo_inferred_identities (photo_id, cluster_id, source_photo_id, confidence)
+             VALUES (2, 7, 1, 0.8)",
+            [],
+        )
+        .unwrap();
+
+        let ids = PhotoRepo::new(&conn)
+            .list_after_by_person(7, None, 10)
+            .unwrap()
+            .into_iter()
+            .map(|p| p.id)
+            .collect::<Vec<_>>();
+
+        assert_eq!(ids, vec![1, 2]);
+    }
+
+    #[test]
+    fn favorites_summary_only_exists_for_visible_favorites() {
+        let conn = Connection::open_in_memory().unwrap();
+        create_schema(&conn).unwrap();
+        conn.execute(
+            "INSERT INTO photos (id, file_path, file_name, file_hash, file_size, date_taken, thumbnail_path, is_favorite, is_trashed)
+             VALUES
+             (1, 'a.jpg', 'a.jpg', 'hash-a', 12, '2024-01-01T00:00:00Z', 'thumb-a.jpg', 1, 0),
+             (2, 'b.jpg', 'b.jpg', 'hash-b', 12, '2024-02-01T00:00:00Z', 'thumb-b.jpg', 1, 1),
+             (3, 'c.jpg', 'c.jpg', 'hash-c', 12, '2024-03-01T00:00:00Z', 'thumb-c.jpg', 0, 0)",
+            [],
+        )
+        .unwrap();
+
+        let repo = PhotoRepo::new(&conn);
+        let summary = repo.favorites_album_summary().unwrap().unwrap();
+        assert_eq!(summary.0, 1);
+        assert_eq!(summary.1, Some(1));
+        assert_eq!(summary.2.as_deref(), Some("thumb-a.jpg"));
+
+        repo.set_favorite(1, false).unwrap();
+        assert!(repo.favorites_album_summary().unwrap().is_none());
+    }
+
+    #[test]
+    fn timeline_neighbors_follow_timeline_order_and_skip_trash() {
+        let conn = Connection::open_in_memory().unwrap();
+        create_schema(&conn).unwrap();
+        conn.execute(
+            "INSERT INTO photos (id, file_path, file_name, file_hash, file_size, date_taken, is_trashed)
+             VALUES
+             (1, 'a.jpg', 'a.jpg', 'hash-a', 12, '2025-01-02T00:00:00Z', 0),
+             (2, 'b.jpg', 'b.jpg', 'hash-b', 12, '2025-01-01T00:00:00Z', 0),
+             (3, 'c.jpg', 'c.jpg', 'hash-c', 12, '2024-12-31T00:00:00Z', 1),
+             (4, 'd.jpg', 'd.jpg', 'hash-d', 12, NULL, 0)",
+            [],
+        )
+        .unwrap();
+
+        let repo = PhotoRepo::new(&conn);
+        let n = repo.timeline_neighbors(2, false).unwrap().unwrap();
+        assert_eq!(n.prev_id, Some(1));
+        assert_eq!(n.next_id, Some(4));
+
+        let null_n = repo.timeline_neighbors(4, false).unwrap().unwrap();
+        assert_eq!(null_n.prev_id, Some(2));
+        assert_eq!(null_n.next_id, None);
+    }
+
+    #[test]
+    fn list_at_offset_uses_timeline_order_and_skip_trash() {
+        let conn = Connection::open_in_memory().unwrap();
+        create_schema(&conn).unwrap();
+        conn.execute(
+            "INSERT INTO photos (id, file_path, file_name, file_hash, file_size, date_taken, is_trashed)
+             VALUES
+             (1, 'a.jpg', 'a.jpg', 'hash-a', 12, '2025-01-04T00:00:00Z', 0),
+             (2, 'b.jpg', 'b.jpg', 'hash-b', 12, '2025-01-03T00:00:00Z', 0),
+             (3, 'c.jpg', 'c.jpg', 'hash-c', 12, '2025-01-02T00:00:00Z', 1),
+             (4, 'd.jpg', 'd.jpg', 'hash-d', 12, '2025-01-01T00:00:00Z', 0),
+             (5, 'e.jpg', 'e.jpg', 'hash-e', 12, NULL, 0)",
+            [],
+        )
+        .unwrap();
+
+        let rows = PhotoRepo::new(&conn)
+            .list_at_offset(1, 2, false, false)
+            .unwrap();
+        assert_eq!(rows.iter().map(|p| p.id).collect::<Vec<_>>(), vec![2, 4]);
+    }
+
+    #[test]
+    fn list_after_by_date_uses_half_open_end() {
+        let conn = Connection::open_in_memory().unwrap();
+        create_schema(&conn).unwrap();
+        conn.execute(
+            "INSERT INTO photos (id, file_path, file_name, file_hash, file_size, date_taken, is_trashed)
+             VALUES
+             (1, 'a.jpg', 'a.jpg', 'hash-a', 12, '2025-01-01T23:59:59Z', 0),
+             (2, 'b.jpg', 'b.jpg', 'hash-b', 12, '2025-01-02T00:00:00Z', 0)",
+            [],
+        )
+        .unwrap();
+
+        let rows = PhotoRepo::new(&conn)
+            .list_after_by_date("2025-01-01T00:00:00Z", "2025-01-02T00:00:00Z", None, 10)
+            .unwrap();
+        assert_eq!(rows.iter().map(|p| p.id).collect::<Vec<_>>(), vec![1]);
+    }
+
+    #[test]
+    fn timeline_neighbors_hide_non_cover_stack_members_when_enabled() {
+        let conn = Connection::open_in_memory().unwrap();
+        create_schema(&conn).unwrap();
+        conn.execute(
+            "INSERT INTO photos (id, file_path, file_name, file_hash, file_size, date_taken, is_trashed)
+             VALUES
+             (1, 'a.jpg', 'a.jpg', 'hash-a', 12, '2025-01-04T00:00:00Z', 0),
+             (2, 'b.jpg', 'b.jpg', 'hash-b', 12, '2025-01-03T00:00:00Z', 0),
+             (3, 'c.jpg', 'c.jpg', 'hash-c', 12, '2025-01-02T00:00:00Z', 0),
+             (4, 'd.jpg', 'd.jpg', 'hash-d', 12, '2025-01-01T00:00:00Z', 0)",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO photo_stacks (id, kind, source_group_id, cover_photo_id)
+             VALUES (10, 'burst', 99, 2)",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO photo_stack_members (stack_id, photo_id, is_cover)
+             VALUES (10, 2, 1), (10, 3, 0)",
+            [],
+        )
+        .unwrap();
+
+        let repo = PhotoRepo::new(&conn);
+        let n = repo.timeline_neighbors(2, true).unwrap().unwrap();
+        assert_eq!(n.prev_id, Some(1));
+        assert_eq!(n.next_id, Some(4));
+
+        let unstacked = repo.timeline_neighbors(2, false).unwrap().unwrap();
+        assert_eq!(unstacked.next_id, Some(3));
+    }
+
+    #[test]
+    fn stacked_timeline_counts_only_live_members() {
+        let conn = Connection::open_in_memory().unwrap();
+        create_schema(&conn).unwrap();
+        conn.execute(
+            "INSERT INTO photos (id, file_path, file_name, file_hash, file_size, date_taken, is_trashed)
+             VALUES
+             (1, 'a.jpg', 'a.jpg', 'hash-a', 12, '2025-01-04T00:00:00Z', 0),
+             (2, 'b.jpg', 'b.jpg', 'hash-b', 12, '2025-01-03T00:00:00Z', 0),
+             (3, 'c.jpg', 'c.jpg', 'hash-c', 12, '2025-01-02T00:00:00Z', 1),
+             (4, 'd.jpg', 'd.jpg', 'hash-d', 12, '2025-01-01T00:00:00Z', 0)",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO photo_stacks (id, kind, source_group_id, cover_photo_id)
+             VALUES (10, 'burst', 99, 2)",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO photo_stack_members (stack_id, photo_id, is_cover)
+             VALUES (10, 2, 1), (10, 3, 0), (10, 4, 0)",
+            [],
+        )
+        .unwrap();
+
+        let repo = PhotoRepo::new(&conn);
+        let rows = repo.list_after(None, 10, false, true).unwrap();
+        let stacked = rows.iter().find(|p| p.id == 2).unwrap();
+        assert_eq!(stacked.stack_member_count, Some(2));
+        assert!(rows.iter().all(|p| p.id != 4));
+    }
+
+    #[test]
+    fn stacked_timeline_ignores_stack_when_cover_is_trashed() {
+        let conn = Connection::open_in_memory().unwrap();
+        create_schema(&conn).unwrap();
+        conn.execute(
+            "INSERT INTO photos (id, file_path, file_name, file_hash, file_size, date_taken, is_trashed)
+             VALUES
+             (1, 'a.jpg', 'a.jpg', 'hash-a', 12, '2025-01-04T00:00:00Z', 0),
+             (2, 'b.jpg', 'b.jpg', 'hash-b', 12, '2025-01-03T00:00:00Z', 1),
+             (3, 'c.jpg', 'c.jpg', 'hash-c', 12, '2025-01-02T00:00:00Z', 0)",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO photo_stacks (id, kind, source_group_id, cover_photo_id)
+             VALUES (10, 'burst', 99, 2)",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO photo_stack_members (stack_id, photo_id, is_cover)
+             VALUES (10, 2, 1), (10, 3, 0)",
+            [],
+        )
+        .unwrap();
+
+        let repo = PhotoRepo::new(&conn);
+        let rows = repo.list_after(None, 10, false, true).unwrap();
+        let photo = rows.iter().find(|p| p.id == 3).unwrap();
+        assert_eq!(photo.stack_id, None);
+
+        let neighbors = repo.timeline_neighbors(1, true).unwrap().unwrap();
+        assert_eq!(neighbors.next_id, Some(3));
     }
 }
