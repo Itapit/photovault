@@ -65,7 +65,7 @@ kept with the library's caches, and flights are never sent. Turning
 
 ONNX face-recognition models, the ONNX Runtime library and the
 GeoNames geocoding database are downloaded once from this project's own
-GitHub releases (`github.com/ChivukulaVirinchi/photovault/releases`) if
+GitHub releases (`github.com/Itapit/photovault/releases`) if
 not already installed: only what is missing, about 285 MB for all of it.
 You see a prompt on first run asking to install them; declining it doesn't block any core app
 functionality (face recognition and reverse-geocoding are the features
@@ -94,7 +94,7 @@ whether you want it; you can change the answer later in
 What a single update check sends:
 
 - A GET request to
-  `https://api.github.com/repos/ChivukulaVirinchi/photovault/releases/latest`.
+  `https://api.github.com/repos/Itapit/photovault/releases/latest`.
 - Headers: `User-Agent: smriti/{version}` (GitHub requires a
   User-Agent on all API requests) and an `Accept: application/vnd.github+json`.
 - Your IP address, as with any HTTP request. GitHub logs this per
@@ -169,9 +169,8 @@ unavailable, saving a key fails rather than writing a new plaintext copy.
 
 Privacy-related bugs (data unexpectedly leaving your machine,
 unexpected network traffic) go through our security-disclosure path:
-[GitHub Security Advisories](https://github.com/ChivukulaVirinchi/photovault/security/advisories/new).
+[GitHub Security Advisories](https://github.com/Itapit/photovault/security/advisories/new).
 See [SECURITY.md](SECURITY.md) for details.
 
-For non-urgent questions or comments on this policy, open a
-[Discussions](https://github.com/ChivukulaVirinchi/photovault/discussions)
-thread.
+For non-urgent questions or comments on this policy, open an
+[issue](https://github.com/Itapit/photovault/issues).

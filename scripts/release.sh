@@ -42,4 +42,4 @@ fi
 git diff --quiet -- "${files[@]}" || git commit -qm "chore(release): $tag" -- "${files[@]}"
 git tag -a "$tag" -m "Smriti $tag"
 git push --atomic origin master "$tag"
-echo "Building: https://github.com/ChivukulaVirinchi/photovault/actions/workflows/release.yml"
+echo "Building: https://github.com/Itapit/photovault/actions/workflows/release.yml"

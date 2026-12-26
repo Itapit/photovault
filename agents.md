@@ -20,10 +20,10 @@ This project targets **both Linux and Windows** from a single codebase. Developm
 
 ```
 Code lives in WSL (single source of truth):
-  /home/virinchi/code/rust/photovault
+  ~/code/photovault
 
 Windows accesses it via UNC path:
-  \\wsl.localhost\Ubuntu-24.04\home\virinchi\code\rust\photovault
+  \\wsl.localhost\Ubuntu-24.04\home\<you>\code\photovault
 ```
 
 - **One Claude instance (WSL)** makes all code changes
@@ -44,7 +44,7 @@ Windows accesses it via UNC path:
 ### PowerShell — How to build & test Windows
 
 ```powershell
-cd \\wsl.localhost\Ubuntu-24.04\home\virinchi\code\rust\photovault
+cd \\wsl.localhost\Ubuntu-24.04\home\<you>\code\photovault
 
 cargo build              # debug build
 cargo build --release    # release build

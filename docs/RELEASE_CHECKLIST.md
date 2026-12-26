@@ -57,10 +57,13 @@ published.
   and `siglip2-b32-256-{visual,textual}.onnx`,
   `siglip2-b32-256-tokenizer.json` (in `src/services/semantic.rs`, which
   downloads them directly).
+- First time in a new repository: run the **Copy models** workflow and
+  publish its draft, then run **Feature packs** and publish that one. The
+  repository has to be public for the app to download from it.
 - When a pack's contents change: run the **Feature packs** workflow with
   the next tag (`assets-v2`), publish its draft as a pre-release, so that
   "latest" stays the app, and put the tag in `ASSET_PACKS_URL` in
-  `src/bootstrap.rs`.
+  `src/bootstrap.rs`. The repository itself is the one in `Cargo.toml`.
 - Never delete an older `assets-*` release, or `Smriti-*.zip` from v0.5.0 and
   earlier: installed versions of the app download from them.
 
@@ -155,7 +158,6 @@ do not interpret a timeout setting as process isolation.
 
 ### 5. Announce
 
-- [ ] GitHub Discussions post.
 - [ ] (Stable only) `r/selfhosted`, `r/privacy`, Hacker News if
       it's a significant release. Skip for rc.
 
@@ -180,22 +182,16 @@ do not interpret a timeout setting as process isolation.
       reporting → Enable.** `SECURITY.md` already points users at
       `/security/advisories/new`.
 
-### GitHub Discussions
-
-- [ ] **Settings → Features → Discussions → tick the checkbox.**
-- [ ] Create + pin a welcome post linking to `CONTRIBUTING.md` and
-      `PRIVACY.md`.
-
 ### Seed issue labels
 
 - [ ] **Actions tab → Sync issue labels → Run workflow.** One-shot.
       Re-run any time `.github/labels.yml` changes.
 
-### GitHub Pages
+### GitHub Pages (only to publish the website)
 
 - [ ] **Settings → Pages → Source: GitHub Actions** (not "Deploy
       from a branch"). `.github/workflows/docs.yml` uses
-      `actions/deploy-pages` and needs this setting.
+      `actions/deploy-pages` and needs this setting. It runs only by hand.
 
 ---
 

@@ -54,7 +54,8 @@ struct ModelFile {
 macro_rules! model_url {
     ($name:literal) => {
         concat!(
-            "https://github.com/ChivukulaVirinchi/photovault/releases/download/models-v1/",
+            env!("CARGO_PKG_REPOSITORY"),
+            "/releases/download/models-v1/",
             $name
         )
     };

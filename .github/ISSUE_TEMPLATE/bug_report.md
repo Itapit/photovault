@@ -6,8 +6,8 @@ labels: type/bug, status/needs-review
 
 ## Pre-flight
 
-- [ ] I searched [existing issues](https://github.com/ChivukulaVirinchi/photovault/issues?q=is%3Aissue) and didn't find a duplicate.
-- [ ] I'm on the [latest release](https://github.com/ChivukulaVirinchi/photovault/releases/latest), or the bug also happens there.
+- [ ] I searched [existing issues](https://github.com/Itapit/photovault/issues?q=is%3Aissue) and didn't find a duplicate.
+- [ ] I'm on the [latest release](https://github.com/Itapit/photovault/releases/latest), or the bug also happens there.
 
 ## Description
 
@@ -49,6 +49,6 @@ If applicable, drag-and-drop screenshots into the box.
 ---
 
 *For security-related issues, please use
-[GitHub Security Advisories](https://github.com/ChivukulaVirinchi/photovault/security/advisories/new)
+[GitHub Security Advisories](https://github.com/Itapit/photovault/security/advisories/new)
 instead of a public issue. See [SECURITY.md](../../SECURITY.md).
 For update-check related issues, see [PRIVACY.md](../../PRIVACY.md).*

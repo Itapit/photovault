@@ -20,9 +20,8 @@ pub const SETUP_ASSETS_HINT: &str = "./scripts/setup_assets.sh";
 
 /// The packs behind the optional features. They have a release of their own,
 /// shared by app releases, because they change far less often: built by
-/// .github/workflows/assets.yml.
-const ASSET_PACKS_URL: &str =
-    "https://github.com/ChivukulaVirinchi/photovault/releases/download/assets-v1";
+/// .github/workflows/assets.yml, in the repository named in Cargo.toml.
+const ASSET_PACKS_URL: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/releases/download/assets-v1");
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]

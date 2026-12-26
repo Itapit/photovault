@@ -27,8 +27,8 @@ search, map (for previously-cached tiles), insights — works offline.
 Smriti does not have paid platform signing certificates yet. On Windows,
 click **More info** → **Run anyway**, then approve **Install anyway** or UAC
 if prompted. On macOS, try opening Smriti once and then choose **Open Anyway**
-under **System Settings → Privacy & Security**. Download only from the Smriti
-website or GitHub releases; every release includes `SHA256SUMS`.
+under **System Settings → Privacy & Security**. Download only from the
+GitHub releases; every release includes `SHA256SUMS`.
 
 ## How do updates work?
 
@@ -79,12 +79,10 @@ binary; it just suggests `git pull && cargo build --release`.
 
 ## Something's broken. Where do I report it?
 
-Use the [issue tracker](https://github.com/ChivukulaVirinchi/photovault/issues)
+Use the [issue tracker](https://github.com/Itapit/photovault/issues)
 with the bug-report template, which asks for the info that helps
-most (OS, version, install method, logs). For questions or feature
-ideas, prefer
-[Discussions](https://github.com/ChivukulaVirinchi/photovault/discussions).
+most (OS, version, install method, logs).
 
 Security vulnerabilities go through
-[GitHub Security Advisories](https://github.com/ChivukulaVirinchi/photovault/security/advisories/new)
+[GitHub Security Advisories](https://github.com/Itapit/photovault/security/advisories/new)
 privately — see [SECURITY.md](../../SECURITY.md).
