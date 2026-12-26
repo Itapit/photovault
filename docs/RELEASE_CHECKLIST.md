@@ -91,6 +91,8 @@ published.
 
 ### 2. Release
 
+- [ ] Move what is under `[Unreleased]` in `CHANGELOG.md` to a
+      `[X.Y.Z] — date` heading and commit it: it becomes the release notes.
 - [ ] `scripts/release.sh X.Y.Z` (Git Bash on Windows). It shows the
       version change and asks before it commits, tags and pushes.
 
@@ -109,7 +111,7 @@ While the workflow runs (~15–30 minutes):
 - [ ] Watch the workflow at **Actions → Release → run for vX.Y.Z**.
       Every job must be green.
 - [ ] Once drafted, open **Releases → vX.Y.Z (Draft)** and confirm:
-  - The six installers are attached, once each.
+  - The six installers and the portable zip are attached, once each.
   - `SHA256SUMS` file is attached and lists every installer.
   - Release notes state that Windows/macOS builds are currently unsigned and
     give the exact **More info → Run anyway** / **Open Anyway** install path.
@@ -153,8 +155,8 @@ do not interpret a timeout setting as process isolation.
 
 ### 4. Publish
 
-- [ ] Edit the draft release. Write release notes summarising what
-      changed (see `CHANGELOG.md`).
+- [ ] Read the draft's notes. They are this version's part of
+      `CHANGELOG.md` and the install steps; edit them if needed.
 - [ ] Click **Publish release**.
 
 ### 5. Announce

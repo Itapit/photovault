@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] — 2026-12-26
+
+In short: the first release from this repository. A portable Windows version
+that runs from an external drive, the right country and closer place names for
+photos in Israel, and faster scanning.
+
 ### Added
 - A portable version for Windows: one folder that runs from an external drive
   without installing. Settings, feature downloads and thumbnails stay on the

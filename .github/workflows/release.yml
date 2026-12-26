@@ -194,6 +194,7 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v6
       - uses: actions/download-artifact@v4
         with:
           pattern: installers-*
@@ -205,12 +206,16 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          cat > notes.md <<'EOF'
+          # This version's part of the changelog, then how to install.
+          awk -v v="[${GITHUB_REF_NAME#v}]" '/^## /{on = $2 == v; next} on' CHANGELOG.md > notes.md
+          grep -q '[^[:space:]]' notes.md || echo "::warning::CHANGELOG.md has nothing for $GITHUB_REF_NAME"
+          cat >> notes.md <<'EOF'
           ## Installing unsigned builds
 
           Smriti does not have Windows/macOS signing certificates yet.
 
           - **Windows:** if SmartScreen shows “Windows protected your PC”, click **More info → Run anyway**, then approve **Install anyway** or UAC if prompted.
+          - **Windows, without installing:** unpack `Smriti-Windows-x64-Portable.zip` on any drive and open `Smriti.exe`.
           - **macOS:** try opening Smriti once, then use **System Settings → Privacy & Security → Open Anyway** if Gatekeeper blocks it.
 
           Download only from this GitHub release and verify against the attached `SHA256SUMS` file.
