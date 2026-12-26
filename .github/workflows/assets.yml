@@ -14,7 +14,7 @@ name: Feature packs
 #   Smriti-Assistant-<OS>.zip     llama.cpp's server, which runs it
 #
 # Models come from the `models-v1` release of this repository, which holds
-# the files themselves. The app gets photo search's model straight from
+# the files themselves and has to be published first (models.yml fills it). The app gets photo search's model straight from
 # there: see src/services/semantic.rs.
 
 on:
