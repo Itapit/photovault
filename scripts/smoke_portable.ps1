@@ -50,6 +50,9 @@ function Get-Webview {
         Where-Object CommandLine -like "*SmritiData*"
 }
 
+# Lets portable_ui.mjs reach the window. CI runs as administrator, and there
+# WebView2 ignores WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS but not this.
+$debugKey = "HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
 $state = Join-Path ([IO.Path]::GetTempPath()) "smriti-ui-$PID.json"
 $round = 0
 foreach ($letter in "S:", "T:", "S:", "T:") {
@@ -63,7 +66,8 @@ foreach ($letter in "S:", "T:", "S:", "T:") {
     $works = $false
     try {
         $port = 9300 + $round
-        $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=$port"
+        if (-not (Test-Path $debugKey)) { New-Item -Force $debugKey | Out-Null }
+        Set-ItemProperty $debugKey "Smriti.exe" "--remote-debugging-port=$port"
         $app = Start-Process "$letter\Smriti\Smriti.exe" -WorkingDirectory "$letter\Smriti" -RedirectStandardError $log -PassThru
         $opened = $false
         for ($i = 0; $i -lt 60 -and -not $opened -and -not $app.HasExited; $i++) {
@@ -83,6 +87,7 @@ foreach ($letter in "S:", "T:", "S:", "T:") {
         "  closed, drive free after $([math]::Round($wait.Elapsed.TotalSeconds, 1)) s"
         $works = $true
     } finally {
+        Remove-ItemProperty $debugKey "Smriti.exe" -ErrorAction SilentlyContinue
         if (-not $works) {
             "--- Smriti's log"; Get-Content $log
             "--- Window processes"; Get-Webview | ForEach-Object { "$($_.ProcessId) $($_.CommandLine)" }
