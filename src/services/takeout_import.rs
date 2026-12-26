@@ -348,7 +348,8 @@ pub fn import_google_takeout(
 pub fn apply_takeout_metadata_and_albums(conn: &Connection) -> Result<(u64, u64), String> {
     let geocoder =
         crate::services::geocoding::GeocodingService::new(crate::db::geonames::geonames_db_path())
-            .ok();
+            .ok()
+            .map(|g| g.with_places(crate::services::places::PlacesIndex::open_default()));
     let mut stmt = conn
         .prepare(
             r#"

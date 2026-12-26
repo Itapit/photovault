@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Emitter, State};
 
-use smriti::services::geocoding::GeocodingService;
+use smriti::services::geocoding::{GeocodingService, DETAILED_COUNTRY};
 use smriti::services::places::{self, DownloadError};
 
 use crate::events::EV_PLACES_INSTALLED;
@@ -44,11 +44,28 @@ pub async fn places_ensure(app: AppHandle, state: State<'_, AppState>) -> Comman
         let lib = lib_guard.as_ref().ok_or(CommandError::LibraryClosed)?;
         lib.drive_root.clone()
     };
+    start(&app, &drive_root, None).map_err(|e| CommandError::internal(format!("places: {e}")))
+}
+
+/// The same for the one country whose photos are named in detail, after a
+/// scan. Photos are named again once its villages arrive.
+pub fn ensure_detailed_country(app: &AppHandle, drive_root: &std::path::Path) {
+    if let Err(e) = start(app, drive_root, Some(DETAILED_COUNTRY)) {
+        tracing::warn!("places: {e}");
+    }
+}
+
+fn start(
+    app: &AppHandle,
+    drive_root: &std::path::Path,
+    only: Option<&'static str>,
+) -> std::io::Result<()> {
     let start = {
         let mut p = progress();
         !std::mem::replace(&mut p.running, true)
     };
     if start {
+        let (app, drive_root) = (app.clone(), drive_root.to_path_buf());
         let spawned = std::thread::Builder::new()
             .name("places-download".into())
             .spawn(move || {
@@ -60,17 +77,17 @@ pub async fn places_ensure(app: AppHandle, state: State<'_, AppState>) -> Comman
                     }
                 }
                 let _done = Done;
-                ensure(&app, &drive_root);
+                ensure(&app, &drive_root, only);
             });
         if let Err(e) = spawned {
             progress().running = false;
-            return Err(CommandError::internal(format!("places: {e}")));
+            return Err(e);
         }
     }
     Ok(())
 }
 
-fn ensure(app: &AppHandle, drive_root: &std::path::Path) {
+fn ensure(app: &AppHandle, drive_root: &std::path::Path, only: Option<&str>) {
     let geonames = smriti::db::geonames::geonames_db_path();
     let Ok(geo) = GeocodingService::new(&geonames) else {
         // Without the bundled towns there's no telling which countries.
@@ -83,6 +100,7 @@ fn ensure(app: &AppHandle, drive_root: &std::path::Path) {
         places::countries_with_photos(&conn, &geo)
             .into_iter()
             .map(|(code, _)| code)
+            .filter(|code| only.is_none_or(|only| only == code))
             .collect()
     };
     drop(geo);
@@ -103,6 +121,12 @@ fn ensure(app: &AppHandle, drive_root: &std::path::Path) {
                 progress().failed.remove(code);
                 tracing::info!("places: {code} installed, {n} places");
                 let _ = app.emit(EV_PLACES_INSTALLED, ());
+                if code == DETAILED_COUNTRY {
+                    let app = app.clone();
+                    tauri::async_runtime::spawn(async move {
+                        super::geocoding::backfill_if_needed(&app).await;
+                    });
+                }
             }
             Err(DownloadError::Offline(e)) => {
                 progress().failed.insert(code.clone(), Instant::now());

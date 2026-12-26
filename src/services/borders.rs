@@ -8,90 +8,19 @@ use std::sync::OnceLock;
 
 static DATA: &[u8] = include_bytes!("../../assets/borders/countries.bin");
 
-/// An area whose country people label differently.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DisputedArea {
-    Golan,
-    EastJerusalem,
-    WestBank,
-}
-
-impl DisputedArea {
-    /// The country code to label photos in this area with. `None` goes by
-    /// the border data and the towns nearby, like everywhere else.
-    ///
-    /// This is the one place to change how these areas are labelled. After
-    /// a change, bump `GEOCODING_VERSION` in `geocoding.rs` so libraries
-    /// name their photos again.
-    pub fn label(self) -> Option<&'static str> {
-        match self {
-            Self::Golan => None,
-            Self::EastJerusalem => None,
-            Self::WestBank => None,
-        }
-    }
-}
-
-/// Simplified outlines, (latitude, longitude), good to about 1 km.
-const GOLAN: &[(f64, f64)] = &[
-    (33.245, 35.655),
-    (33.335, 35.790),
-    (33.300, 35.830),
-    (33.110, 35.845),
-    (32.930, 35.880),
-    (32.740, 35.775),
-    (32.690, 35.690),
-    (32.740, 35.665),
-    (32.890, 35.650),
-    (33.050, 35.630),
-];
-const EAST_JERUSALEM: &[(f64, f64)] = &[
-    (31.870, 35.205),
-    (31.868, 35.235),
-    (31.825, 35.255),
-    (31.785, 35.265),
-    (31.735, 35.250),
-    (31.722, 35.215),
-    (31.745, 35.222),
-    (31.772, 35.229),
-    (31.7775, 35.2265),
-    (31.783, 35.2285),
-    (31.800, 35.224),
-    (31.815, 35.190),
-];
-
-/// Towns in Israel that the border data puts inside the West Bank, as
-/// (south, west, north, east) boxes: west Jerusalem, Modiin, Kafr Qasim.
-const NOT_WEST_BANK: &[(f64, f64, f64, f64)] = &[
-    (31.735, 35.140, 31.810, 35.232),
-    (31.865, 34.960, 31.935, 35.027),
-    (32.100, 34.955, 32.128, 34.988),
-];
-
-/// The disputed area a spot is in, if any.
-pub fn disputed_area(lat: f64, lon: f64) -> Option<DisputedArea> {
-    let within = |outline: &[(f64, f64)]| {
-        let ring: Vec<(f32, f32)> = outline
-            .iter()
-            .chain(outline.first())
-            .map(|&(lat, lon)| (lon as f32, lat as f32))
-            .collect();
-        crossings_odd(&ring, lon as f32, lat as f32)
-    };
-    if within(EAST_JERUSALEM) {
-        Some(DisputedArea::EastJerusalem)
-    } else if within(GOLAN) {
-        Some(DisputedArea::Golan)
-    } else if lon > 34.7
-        && country_code(lat, lon) == Some("PS")
-        && !NOT_WEST_BANK.iter().any(|&(south, west, north, east)| {
-            (south..=north).contains(&lat) && (west..=east).contains(&lon)
-        })
-    {
+/// The country code to label a spot with, given the code the borders or a
+/// town there have. The Golan, East Jerusalem and the West Bank are labelled
+/// Israel, a choice made for this app; Gaza keeps its own code.
+///
+/// After a change here, bump `GEOCODING_VERSION` in `geocoding.rs` so
+/// libraries name their photos again.
+pub fn label(lat: f64, lon: f64, code: &str) -> &str {
+    match code {
         // Gaza, the rest of "PS", lies west of 34.7°.
-        Some(DisputedArea::WestBank)
-    } else {
-        None
+        "PS" if lon > 34.7 => "IL",
+        // The border data has the Golan in Israel, GeoNames in Syria.
+        "SY" if country_code(lat, lon) == Some("IL") => "IL",
+        _ => code,
     }
 }
 
@@ -273,15 +202,12 @@ mod tests {
     }
 
     #[test]
-    fn disputed_areas_are_recognised() {
-        use DisputedArea::*;
-        assert_eq!(disputed_area(32.990, 35.691), Some(Golan)); // Katzrin
-        assert_eq!(disputed_area(31.7767, 35.2345), Some(EastJerusalem)); // Old City
-        assert_eq!(disputed_area(32.221, 35.254), Some(WestBank)); // Nablus
-        assert_eq!(disputed_area(31.7815, 35.2100), None); // Mahane Yehuda
-        assert_eq!(disputed_area(31.8980, 35.0100), None); // Modiin
-        assert_eq!(disputed_area(33.2073, 35.5700), None); // Kiryat Shmona
-        assert_eq!(disputed_area(32.782, 35.638), None); // Ein Gev
-        assert_eq!(disputed_area(31.5017, 34.4667), None); // Gaza
+    fn the_golan_and_the_west_bank_are_labelled_israel() {
+        assert_eq!(label(33.232, 35.756, "SY"), "IL"); // Mas'ada, Golan
+        assert_eq!(label(32.221, 35.254, "PS"), "IL"); // Nablus
+        assert_eq!(label(31.777, 35.234, "PS"), "IL"); // Old City
+        assert_eq!(label(31.502, 34.467, "PS"), "PS"); // Gaza
+        assert_eq!(label(33.510, 36.291, "SY"), "SY"); // Damascus
+        assert_eq!(label(31.955, 35.945, "JO"), "JO"); // Amman
     }
 }

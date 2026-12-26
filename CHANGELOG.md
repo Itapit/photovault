@@ -12,6 +12,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   neighbouring country, such as Tiberias shown as Irbid, Jordan. Place names
   already in a library are redone once, automatically.
 
+### Changed
+- Photos in Israel are named after the closest town or village, not the
+  closest big city: Tiberias and Eilat rather than Haifa or nothing. The list
+  of villages is downloaded once from GeoNames after a scan. The Golan, East
+  Jerusalem and the West Bank are labelled Israel.
+
 ## [0.6.0] — 2026-12-15
 
 In short: relive your trips on the map, an Assistant that runs on your own

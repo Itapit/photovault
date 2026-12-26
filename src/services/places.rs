@@ -1,4 +1,4 @@
-//! Place names for journeys, country by country.
+//! Place names for journeys, and for photos in Israel, country by country.
 //!
 //! The bundled GeoNames database has only towns of 1,000 people or more,
 //! so a mountain pass, a lake or a village up a valley goes unnamed. For
@@ -40,7 +40,7 @@ const LANDMARKS: &[&str] = &[
 
 /// Populated places that aren't somewhere to be: parts of a town, and
 /// places abandoned, destroyed or only historical.
-const NOT_PLACES: &[&str] = &["PPLX", "PPLH", "PPLQ", "PPLW", "PPLCH", "PPLCD"];
+pub(crate) const NOT_PLACES: &[&str] = &["PPLX", "PPLH", "PPLQ", "PPLW", "PPLCH", "PPLCD"];
 
 /// One place kept from a country file.
 #[derive(Debug, Clone, PartialEq)]
@@ -404,8 +404,11 @@ pub fn countries_with_photos(library: &Connection, geo: &GeocodingService) -> Ve
 pub struct Nearby {
     pub name: String,
     pub country_code: String,
+    pub feature_code: String,
     pub population: i64,
     pub landmark: bool,
+    pub lat: f64,
+    pub lon: f64,
     pub km: f64,
 }
 
@@ -436,7 +439,8 @@ impl PlacesIndex {
         let dlat = km / 110.57;
         let dlon = km / (111.32 * lat.to_radians().cos().max(0.01));
         let Ok(mut stmt) = self.conn.prepare_cached(
-            "SELECT p.name, p.country_code, p.population, p.latitude, p.longitude
+            "SELECT p.name, p.country_code, p.population, p.latitude, p.longitude,
+                    p.feature_code
                FROM places_rtree t JOIN places p ON p.id = t.id
               WHERE t.min_lat >= ?1 AND t.max_lat <= ?2
                 AND t.min_lon >= ?3 AND t.max_lon <= ?4
@@ -453,17 +457,21 @@ impl PlacesIndex {
                     r.get::<_, i64>(2)?,
                     r.get::<_, f64>(3)?,
                     r.get::<_, f64>(4)?,
+                    r.get::<_, String>(5)?,
                 ))
             });
             let Ok(rows) = rows else { continue };
-            for (name, country_code, population, plat, plon) in rows.flatten() {
+            for (name, country_code, population, plat, plon, feature_code) in rows.flatten() {
                 let d = haversine_km(lat, lon, plat, plon);
                 if d <= km {
                     out.push(Nearby {
                         name,
                         country_code,
+                        feature_code,
                         population,
                         landmark: landmarks,
+                        lat: plat,
+                        lon: plon,
                         km: d,
                     });
                 }

@@ -3,7 +3,8 @@
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State};
 
-use smriti::services::geocoding::{GeocodingService, GEOCODING_VERSION};
+use smriti::services::geocoding::{GeocodingService, DETAILED_COUNTRY, GEOCODING_VERSION};
+use smriti::services::places::{self, PlacesIndex};
 
 use crate::dto::JobIdDto;
 use crate::events::{JobProgress, EV_GEOCODING_COMPLETE, EV_GEOCODING_PROGRESS};
@@ -94,8 +95,20 @@ pub async fn geocoding_backfill(
 
 const GEOCODING_VERSION_KEY: &str = "geocoding.version";
 
-/// Whether this library's place names came from older naming rules.
-fn names_outdated(conn: &rusqlite::Connection) -> bool {
+/// The naming rules in use: they give finer names once the villages of the
+/// country named in detail are installed.
+fn naming_version() -> String {
+    let villages = places::installed(&places::places_db_path())
+        .iter()
+        .any(|c| c.code == DETAILED_COUNTRY);
+    format!(
+        "{GEOCODING_VERSION}{}",
+        if villages { "+villages" } else { "" }
+    )
+}
+
+/// Whether this library's place names came from other naming rules.
+fn names_outdated(conn: &rusqlite::Connection, current: &str) -> bool {
     conn.query_row(
         "SELECT value FROM library_meta WHERE key = ?1",
         [GEOCODING_VERSION_KEY],
@@ -103,12 +116,14 @@ fn names_outdated(conn: &rusqlite::Connection) -> bool {
     )
     .ok()
     .as_deref()
-        != Some(GEOCODING_VERSION)
+        != Some(current)
 }
 
 /// After a scan: name the places of photos that have GPS but no place
 /// yet, without waiting for someone to find "Fill in place names" in
-/// Settings. When the naming rules have changed since the library was last
+/// Settings. Gets the villages of the country named in detail first, in the
+/// background, if the library has photos there; once they arrive this runs
+/// again. When the naming rules have changed since the library was last
 /// named, every photo is named again, once. Does nothing when the offline place database isn't installed.
 pub async fn backfill_if_needed(app: &AppHandle) {
     if !smriti::db::geonames::geonames_db_path().exists() {
@@ -116,6 +131,7 @@ pub async fn backfill_if_needed(app: &AppHandle) {
     }
     let state = app.state::<AppState>();
     let _lifecycle = state.library_lifecycle.lock().await;
+    let version = naming_version();
     let (drive_root, db) = {
         let guard = state.library.read().await;
         let Some(lib) = guard.as_ref() else { return };
@@ -123,7 +139,7 @@ pub async fn backfill_if_needed(app: &AppHandle) {
     };
     let (pending, outdated): (i64, bool) = {
         let db = db.lock().await;
-        let outdated = names_outdated(&db.conn);
+        let outdated = names_outdated(&db.conn, &version);
         let pending = db
             .conn
             .query_row(
@@ -136,6 +152,7 @@ pub async fn backfill_if_needed(app: &AppHandle) {
             .unwrap_or(0);
         (pending, outdated)
     };
+    super::places::ensure_detailed_country(app, &drive_root);
     if pending == 0 || state.jobs.lock().await.has_any_of_kind(JobKind::Geocoding) {
         return;
     }
@@ -276,7 +293,10 @@ fn backfill_inner(
         }
         tracing::info!("geonames.db rebuilt successfully");
     }
-    let svc = GeocodingService::new(&path).map_err(|e| e.to_string())?;
+    let version = naming_version();
+    let svc = GeocodingService::new(&path)
+        .map_err(|e| e.to_string())?
+        .with_places(PlacesIndex::open_default());
     let db_path = smriti::db::db_path_for(drive_root);
     let conn = smriti::db::open_secondary(&db_path).map_err(|e| e.to_string())?;
 
@@ -441,7 +461,7 @@ fn backfill_inner(
         tx.execute(
             "INSERT INTO library_meta (key, value) VALUES (?1, ?2)
              ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-            [GEOCODING_VERSION_KEY, GEOCODING_VERSION],
+            [GEOCODING_VERSION_KEY, version.as_str()],
         )
         .map_err(|e| e.to_string())?;
     }
@@ -497,15 +517,19 @@ mod tests {
         let conn = rusqlite::Connection::open_in_memory().unwrap();
         conn.execute_batch("CREATE TABLE library_meta (key TEXT PRIMARY KEY, value TEXT)")
             .unwrap();
-        assert!(names_outdated(&conn), "a library from before versions");
+        assert!(names_outdated(&conn, "2"), "a library from before versions");
         conn.execute(
             "INSERT INTO library_meta VALUES (?1, '1')",
             [GEOCODING_VERSION_KEY],
         )
         .unwrap();
-        assert!(names_outdated(&conn));
-        conn.execute("UPDATE library_meta SET value = ?1", [GEOCODING_VERSION])
+        assert!(names_outdated(&conn, "2"));
+        conn.execute("UPDATE library_meta SET value = ?1", ["2"])
             .unwrap();
-        assert!(!names_outdated(&conn));
+        assert!(!names_outdated(&conn, "2"));
+        assert!(
+            names_outdated(&conn, "2+villages"),
+            "villages arrived since"
+        );
     }
 }

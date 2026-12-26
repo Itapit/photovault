@@ -6,7 +6,8 @@ use std::collections::HashSet;
 
 use rusqlite::{params, Connection, OpenFlags, Result as SqliteResult};
 
-use super::borders::{self, DisputedArea};
+use super::borders;
+use super::places::{PlacesIndex, NOT_PLACES};
 
 /// Bumped when the same coordinates can get a different name, so every
 /// library names its photos again once.
@@ -32,7 +33,13 @@ pub struct GeocodingService {
     conn: Connection,
     /// The country codes the database has towns for.
     countries: HashSet<String>,
+    /// Villages, for naming photos in [`DETAILED_COUNTRY`].
+    places: Option<PlacesIndex>,
 }
+
+/// The country whose photos are named after the closest town or village,
+/// not the closest big city.
+pub const DETAILED_COUNTRY: &str = "IL";
 
 impl GeocodingService {
     pub fn new<P: AsRef<Path>>(db_path: P) -> SqliteResult<Self> {
@@ -48,7 +55,18 @@ impl GeocodingService {
             .prepare("SELECT DISTINCT country_code FROM cities")?
             .query_map([], |r| r.get(0))?
             .collect::<SqliteResult<_>>()?;
-        Ok(Self { conn, countries })
+        Ok(Self {
+            conn,
+            countries,
+            places: None,
+        })
+    }
+
+    /// Also name photos after the villages in `places`, where this names
+    /// them in detail.
+    pub fn with_places(mut self, places: Option<PlacesIndex>) -> Self {
+        self.places = places;
+        self
     }
 
     /// Hard cutoff (km) for the city match. Without this, sparse
@@ -66,11 +84,13 @@ impl GeocodingService {
 
         let country = self.country_code_at(lat, lon);
         let country = country.as_deref();
-        if let Some(place) = self.jerusalem(lat, lon, country) {
-            return Some(GeocodingResult {
-                city: place.name,
-                country: place.country,
-            });
+        if country == Some(DETAILED_COUNTRY) {
+            return self
+                .closest_place(self.places.as_ref(), lat, lon, Self::MAX_CITY_DISTANCE_KM)
+                .map(|place| GeocodingResult {
+                    city: place.name,
+                    country: place.country,
+                });
         }
 
         // ±1° (~110 km) covers the cutoff at most latitudes; expand
@@ -89,14 +109,78 @@ impl GeocodingService {
             })
     }
 
-    /// East Jerusalem is named Jerusalem whichever country it is labelled
-    /// with; that country's nearest other city would be a wrong name.
-    fn jerusalem(&self, lat: f64, lon: f64, country: Option<&str>) -> Option<NearPlace> {
-        let country = country?;
-        (borders::disputed_area(lat, lon) == Some(DisputedArea::EastJerusalem)).then(|| NearPlace {
-            name: "Jerusalem".to_string(),
-            country: self.country_name(country),
-            km: 0.0,
+    /// The town or village a spot in [`DETAILED_COUNTRY`] is in or closest
+    /// to, counting from the edge of each town rather than its centre.
+    fn closest_place(
+        &self,
+        places: Option<&PlacesIndex>,
+        lat: f64,
+        lon: f64,
+        max_km: f64,
+    ) -> Option<NearPlace> {
+        /// Enough to find the closest village wherever there is one.
+        const VILLAGE_KM: f64 = 15.0;
+        let mut best: Option<(f64, String, f64)> = None;
+        let mut consider = |name: String, km: f64, population: i64| {
+            let rank = km - town_radius_km(population);
+            if km <= max_km && best.as_ref().is_none_or(|(b, _, _)| rank < *b) {
+                best = Some((rank, name, km));
+            }
+        };
+
+        for village in places
+            .map(|p| p.within(lat, lon, VILLAGE_KM, false))
+            .unwrap_or_default()
+        {
+            if village.country_code == DETAILED_COUNTRY
+                && !is_empty_seat(&village.feature_code, village.population)
+            {
+                consider(village.name, village.km, village.population);
+            }
+        }
+        let deg = max_km / 111.0;
+        for (min_lon, max_lon) in longitude_ranges(lon, deg / lat.to_radians().cos().max(0.01)) {
+            let mut stmt = self
+                .conn
+                .prepare_cached(
+                    "SELECT ascii_name, latitude, longitude, country_code,
+                            COALESCE(population, 0), COALESCE(feature_code, '')
+                       FROM cities
+                      WHERE latitude BETWEEN ?1 AND ?2 AND longitude BETWEEN ?3 AND ?4",
+                )
+                .ok()?;
+            let mut rows = stmt
+                .query(params![lat - deg, lat + deg, min_lon, max_lon])
+                .ok()?;
+            while let Ok(Some(row)) = rows.next() {
+                let read = || -> SqliteResult<(String, f64, f64, String, i64, String)> {
+                    Ok((
+                        row.get(0)?,
+                        row.get(1)?,
+                        row.get(2)?,
+                        row.get(3)?,
+                        row.get(4)?,
+                        row.get(5)?,
+                    ))
+                };
+                let Ok((name, town_lat, town_lon, code, population, kind)) = read() else {
+                    continue;
+                };
+                // Towns GeoNames gives another country count where they are
+                // labelled this one.
+                if !NOT_PLACES.contains(&kind.as_str())
+                    && !is_empty_seat(&kind, population)
+                    && borders::label(town_lat, town_lon, &code) == DETAILED_COUNTRY
+                {
+                    let km = Self::haversine_distance(lat, lon, town_lat, town_lon);
+                    consider(name, km, population);
+                }
+            }
+        }
+        best.map(|(_, name, km)| NearPlace {
+            name,
+            country: self.country_name(DETAILED_COUNTRY),
+            km,
         })
     }
 
@@ -112,8 +196,8 @@ impl GeocodingService {
         let deg = |km: f64| km / 111.0;
         let country = self.country_code_at(lat, lon);
         let country = country.as_deref();
-        if let Some(place) = self.jerusalem(lat, lon, country) {
-            return Some(place);
+        if country == Some(DETAILED_COUNTRY) {
+            return self.closest_place(None, lat, lon, max_km);
         }
         self.search(lat, lon, deg(CITY_KM), 100_000, CITY_KM, true, country)
             .or_else(|| self.nearest_town_in(country, lat, lon, max_km))
@@ -147,7 +231,7 @@ impl GeocodingService {
     /// any size, bigger ones ranking a little farther.
     pub fn nearest_place_in(
         &self,
-        places: Option<&crate::services::places::PlacesIndex>,
+        places: Option<&PlacesIndex>,
         lat: f64,
         lon: f64,
         max_km: f64,
@@ -171,8 +255,8 @@ impl GeocodingService {
         let deg = |km: f64| km / 111.0;
         let country = self.country_code_at(lat, lon);
         let country = country.as_deref();
-        if let Some(place) = self.jerusalem(lat, lon, country) {
-            return Some(place);
+        if country == Some(DETAILED_COUNTRY) {
+            return self.closest_place(Some(places), lat, lon, max_km);
         }
         if let Some(f) = self.search(lat, lon, deg(CITY_KM), 100_000, CITY_KM, true, country) {
             return Some(NearPlace {
@@ -249,16 +333,16 @@ impl GeocodingService {
         if !Self::is_valid_coordinate(lat, lon) {
             return None;
         }
-        if let Some(label) = borders::disputed_area(lat, lon).and_then(DisputedArea::label) {
-            return Some(label.to_string());
-        }
         let town = self.nearest_town(lat, lon);
         if let Some(t) = town.as_ref().filter(|t| t.km <= MISPLACED_TOWN_KM) {
-            if borders::country_code(t.lat, t.lon).is_some_and(|code| code != t.country_code) {
+            if borders::country_code(t.lat, t.lon)
+                .is_some_and(|code| borders::label(t.lat, t.lon, code) != t.country_code)
+            {
                 return Some(t.country_code.clone());
             }
         }
         borders::country_code(lat, lon)
+            .map(|code| borders::label(lat, lon, code))
             .filter(|code| self.countries.contains(*code))
             .map(str::to_string)
             .or_else(|| town.map(|t| t.country_code))
@@ -267,8 +351,8 @@ impl GeocodingService {
     /// The nearest town of any size within 150 km.
     fn nearest_town(&self, lat: f64, lon: f64) -> Option<NearTown> {
         const MAX_KM: f64 = 150.0;
+        let mut best: Option<NearTown> = None;
         for radius_deg in [0.3, 1.4] {
-            let mut best: Option<NearTown> = None;
             for (min_lon, max_lon) in longitude_ranges(lon, radius_deg) {
                 let mut stmt = self
                     .conn
@@ -296,17 +380,33 @@ impl GeocodingService {
                         best = Some(NearTown {
                             lat: town_lat,
                             lon: town_lon,
-                            country_code,
+                            country_code: borders::label(town_lat, town_lon, &country_code)
+                                .to_string(),
                             km,
                         });
                     }
                 }
             }
             if best.is_some() {
-                return best;
+                break;
             }
         }
-        None
+        // A village can be closer, and speak for its side of a border.
+        let villages = self
+            .places
+            .as_ref()
+            .map(|p| p.within(lat, lon, 10.0, false));
+        for v in villages.into_iter().flatten() {
+            if best.as_ref().is_none_or(|b| v.km < b.km) {
+                best = Some(NearTown {
+                    country_code: borders::label(v.lat, v.lon, &v.country_code).to_string(),
+                    lat: v.lat,
+                    lon: v.lon,
+                    km: v.km,
+                });
+            }
+        }
+        best
     }
 
     /// A country's name from its code, or the code when it's unknown.
@@ -523,6 +623,18 @@ struct Found {
     km: f64,
     rank: f64,
     population: i64,
+}
+
+/// A seat of government with nobody in it: how GeoNames still lists the
+/// Golan's abandoned Syrian towns.
+fn is_empty_seat(feature_code: &str, population: i64) -> bool {
+    population == 0 && feature_code.starts_with("PPLA")
+}
+
+/// Roughly how far a town reaches from its centre: 0.8 km for 17,000
+/// people, 4 km for Tel Aviv, 5.6 km for Jerusalem.
+fn town_radius_km(population: i64) -> f64 {
+    0.0063 * (population.max(0) as f64).sqrt()
 }
 
 /// Ranking towns of any size: distance, shortened for bigger towns.

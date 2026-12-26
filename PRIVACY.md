@@ -49,6 +49,9 @@ the country, never a photo or a location; which countries is worked out on
 your computer from the bundled place names. A country is from under 1 MB to
 about 70 MB to download (India: 16 MB, about 55 MB once installed) and is kept
 in `places.db` beside the bundled GeoNames database in the asset folder. Offline, nothing is fetched and it tries again later.
+Israel's list is also fetched after a scan, without opening a journey, when
+the library has photos there: photos in Israel are named after the closest
+town or village.
 
 **Journeys: following the roads (off unless you turn it on).** Photos say
 where you were, not the way between, so by default a journey's line is

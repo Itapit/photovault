@@ -127,7 +127,12 @@ feed into [Search](search.md) and album-suggestion detection. If
 your photos have GPS but no place names yet, run **Settings → Fill
 in place names**.
 
-The GeoNames data ships with the asset pack — it's offline.
+Photos in Israel are named after the closest town or village, using the full
+GeoNames list for Israel, downloaded once after a scan. Elsewhere the best
+known city within 100 km names the photo. The Golan, East Jerusalem and the
+West Bank are labelled Israel.
+
+The other GeoNames data ships with the asset pack — it's offline.
 No request to a geocoding API.
 
 ## See also
