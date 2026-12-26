@@ -108,7 +108,7 @@ cargo test -p smriti -p smriti-tauri
 The official path is `cargo tauri build` — it produces both
 `.deb` and AppImage in `target/release/bundle/`. Tag-driven
 CI (`.github/workflows/release.yml`) runs the same command on a
-fresh Ubuntu runner for every `v*` tag.
+fresh Ubuntu runner for every release.
 
 For a local `.deb` build through the same Tauri path as CI:
 
@@ -135,7 +135,7 @@ sudo apt remove smriti
 
 ### Linux AppImage
 
-AppImage is built in CI from release tags (`v*`) via `.github/workflows/release.yml`.
+AppImage is built in CI for every release via `.github/workflows/release.yml`.
 Output directory:
 - `target/release/bundle/appimage/`
 
