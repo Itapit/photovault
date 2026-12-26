@@ -1,7 +1,8 @@
 # Smriti Manual
 
 The full user guide and contributor reference for Smriti, the offline
-photo library.
+photo library. This manual covers [Itamar's version](../README.md), which is
+based on the original Smriti; see [Credits](../README.md#credits).
 
 ## User guide
 
@@ -10,6 +11,8 @@ photo library.
 
 - [Getting Started](user-guide/getting-started.md) — first run, picking a
   library, where data lives.
+- [Portable version](user-guide/portable.md) — run Smriti from an
+  external drive without installing it.
 - [Indexing Photos](user-guide/indexing.md) — what scanning does, what
   it skips, how to refresh.
 - [Timeline](user-guide/timeline.md) — the main view, navigation,
