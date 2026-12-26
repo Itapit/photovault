@@ -353,6 +353,8 @@ pub async fn library_open(
     let semantic_runner = open_library.semantic_runner.clone();
     let maintenance_cancel = open_library.maintenance_cancel.clone();
     let maintenance_db = open_library.db.clone();
+    #[cfg(feature = "heic")]
+    let maintenance_thumbnails = open_library.thumbnails.clone();
     crate::drive_watch::watch(app.clone(), drive_root.clone(), open_library.session_id);
     *guard = Some(open_library);
     drop(guard);
@@ -395,6 +397,12 @@ pub async fn library_open(
                 smriti::services::trash::TrashService::recover_deletions(&db.conn, &recovery_root)
             {
                 tracing::warn!("Trash recovery failed: {error}");
+            }
+            #[cfg(feature = "heic")]
+            match maintenance_thumbnails.redo_turned_heic(&db.conn) {
+                Ok(0) => {}
+                Ok(n) => tracing::info!("{n} turned HEIC photos will be drawn again"),
+                Err(error) => tracing::warn!("HEIC thumbnails not refreshed: {error}"),
             }
         })
         .await
@@ -919,6 +927,9 @@ pub async fn library_apply_changes(
     if !args.modified {
         changes.modified.clear();
     }
+    // Confirming that photos are missing says nothing about those that are
+    // back; the next scan restores them.
+    changes.returned.clear();
     // Applying changes touches many rows and walks the filesystem for
     // added files — run it on a blocking thread on its own connection
     // instead of stalling the shared DB mutex on the async runtime.
@@ -1148,9 +1159,10 @@ async fn reconcile_before_scan(
     };
     let applied = &outcome.applied;
     tracing::info!(
-        "reconcile: {} moved, {} trashed, {} modified, {} held back, {} unreadable",
+        "reconcile: {} moved, {} trashed, {} back, {} modified, {} held back, {} unreadable",
         applied.moves_applied,
         applied.removals_applied,
+        applied.returns_applied,
         applied.updates_applied,
         outcome.held_back_removals,
         outcome.unreadable
@@ -1163,6 +1175,7 @@ async fn reconcile_before_scan(
             moved: applied.moves_applied as u64,
             removed: applied.removals_applied as u64,
             modified: applied.updates_applied as u64,
+            returned: applied.returns_applied as u64,
             held_back_removals: outcome.held_back_removals as u64,
             unreadable: outcome.unreadable as u64,
         },

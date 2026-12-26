@@ -223,7 +223,7 @@ Long-running ops emit events on a typed channel. Channel name is the event topic
 | `semantic:complete` | server → client | `JobProgress` | after semantic model install/index finishes or is cancelled |
 | `scan:progress` | server → client | `ScanProgress` | every 200ms during active scan |
 | `scan:complete` | server → client | `ScanResult` | on scan finish (ok or error) |
-| `scan:reconciled` | server → client | `ReconcileDto` | once per scan, after indexed rows were reconciled with the disk (moves, trashed missing files, edits, held-back mass removals) |
+| `scan:reconciled` | server → client | `ReconcileDto` | once per scan, after indexed rows were reconciled with the disk (moves, trashed missing files, files that came back, edits, held-back mass removals) |
 | `faces:progress` | server → client | `FacesProgress` | every chunk (25 photos) |
 | `faces:complete` | server → client | `FacesResult` | on completion |
 | `duplicates:progress` | server → client | `JobProgress` | during run |

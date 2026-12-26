@@ -8,8 +8,8 @@ description = "Offline-first photo library manager — user guide and contributo
 [output.html]
 default-theme = "navy"
 preferred-dark-theme = "navy"
-git-repository-url = "https://github.com/ChivukulaVirinchi/photovault"
-edit-url-template = "https://github.com/ChivukulaVirinchi/photovault/edit/master/docs/{path}"
+git-repository-url = "https://github.com/Itapit/photovault"
+edit-url-template = "https://github.com/Itapit/photovault/edit/master/docs/{path}"
 site-url = "/"
 fold = { enable = true, level = 1 }
 

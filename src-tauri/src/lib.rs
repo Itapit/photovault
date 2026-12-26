@@ -33,10 +33,14 @@ pub fn run() {
         context.config_mut().identifier += ".portable";
     }
     tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|_app, _argv, _cwd| {
-            // Existing instance: focus the main window. Tauri's plugin
-            // doesn't restore focus by default — explicit show/focus
-            // would go here once we track the window handle.
+        .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+            // Opened again: bring the running window forward.
+            use tauri::Manager;
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.show();
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+            }
         }))
         .plugin(tauri_plugin_dialog::init())
         .manage(AppState::new())

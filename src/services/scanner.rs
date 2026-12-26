@@ -53,10 +53,13 @@ pub(crate) const SKIP_DIRECTORIES: &[&str] = &[
 /// Minimum file size to consider (1 KB). Skips thumbnails and junk
 /// without excluding legitimate small images — compressed screenshots
 /// and heavily-compressed JPEGs land well under 10 KB.
-const MIN_FILE_SIZE: u64 = 1024;
+pub(crate) const MIN_FILE_SIZE: u64 = 1024;
 
 /// Batch size for database inserts
 const DB_BATCH_SIZE: usize = 100;
+/// Files hashed at once. Enough to keep an SSD busy without making a
+/// spinning disk seek all over.
+const HASHES_AT_ONCE: usize = 4;
 
 /// Cap on the number of error *details* carried in scan progress.
 ///
@@ -310,108 +313,81 @@ async fn run_scan_streaming(
         let mut error_count: u64 = 0;
         let mut buf: Vec<PhotoInsert> = Vec::with_capacity(DB_BATCH_SIZE);
         let mut files_inserted: u64 = 0;
+        let mut last_progress: u64 = 0;
 
-        // Channel receives are async; the actual fast-hash + insert is blocking.
-        // We do them in chunks of DB_BATCH_SIZE so the SQLite writer is hit
-        // in bursts, not one row at a time.
+        // Work in batches: the files of one are hashed a few at a time, then
+        // inserted in one transaction.
         loop {
-            if writer_cancel.load(Ordering::Relaxed) {
+            let mut batch = Vec::with_capacity(DB_BATCH_SIZE);
+            while batch.len() < DB_BATCH_SIZE {
+                match paths_rx.recv().await {
+                    Ok(candidate) => batch.push(candidate),
+                    Err(_) => break,
+                }
+            }
+            if batch.is_empty() || writer_cancel.load(Ordering::Relaxed) {
                 break;
             }
 
-            let Ok(candidate) = paths_rx.recv().await else {
-                break;
-            };
-
-            // Fast-hash on this async task is fine — it's tiny I/O (64 KB).
-            // Doing it on a tokio worker thread would be marginally faster
-            // but adds spawn overhead.
-            let hash_path = candidate.path.clone();
-            let hash_size = candidate.file_size as u64;
-            let hash_mtime = candidate.mtime;
-            let hash_result = tokio::task::spawn_blocking(move || {
-                calculate_fast_hash(&hash_path, hash_size, hash_mtime)
+            let hashed = tokio::task::spawn_blocking(move || {
+                use rayon::prelude::*;
+                batch
+                    .into_par_iter()
+                    .with_min_len(DB_BATCH_SIZE / HASHES_AT_ONCE)
+                    .map(|candidate| {
+                        let hash = calculate_fast_hash(
+                            &candidate.path,
+                            candidate.file_size as u64,
+                            candidate.mtime,
+                        );
+                        (candidate, hash)
+                    })
+                    .collect::<Vec<_>>()
             })
             .await;
-            let hash = match hash_result {
-                Ok(Ok(h)) => h,
-                Ok(Err(e)) => {
-                    error_count += 1;
-                    if errors.len() < MAX_ERROR_DETAILS {
-                        errors.push(format!("fast-hash {}: {e}", candidate.path.display()));
-                    }
-                    continue;
-                }
+            let hashed = match hashed {
+                Ok(hashed) => hashed,
                 Err(e) => {
                     error_count += 1;
                     if errors.len() < MAX_ERROR_DETAILS {
-                        errors.push(format!("hash worker {}: {e}", candidate.path.display()));
+                        errors.push(format!("hash worker: {e}"));
                     }
                     continue;
                 }
             };
 
-            buf.push(PhotoInsert {
-                relative_path: candidate.relative_path,
-                file_name: candidate.file_name,
-                file_hash: hash,
-                file_size: candidate.file_size,
-                file_mtime: candidate.mtime,
-                // Everything else stays None / default. Phase 2 fills it in.
-                date_taken: None,
-                date_taken_source: None,
-                gps_latitude: None,
-                gps_longitude: None,
-                location_city: None,
-                location_country: None,
-                camera_make: None,
-                camera_model: None,
-                iso: None,
-                aperture: None,
-                shutter_speed: None,
-                focal_length: None,
-                lens_model: None,
-                flash: None,
-                gps_altitude: None,
-                width: None,
-                height: None,
-                orientation: 1,
-                media_type: candidate.media_type,
-                duration_ms: None,
-                video_codec: None,
-                audio_codec: None,
-                frame_rate: None,
-                bitrate: None,
-                has_audio: false,
-            });
-
-            if buf.len() >= DB_BATCH_SIZE {
-                let (inserted, encountered) =
-                    flush_stub_batch(&writer_db, &mut buf, &mut errors).await;
-                files_inserted += inserted;
-                error_count += encountered;
-
-                if files_inserted.is_multiple_of(STUB_PROGRESS_EVERY) {
-                    let _ = writer_progress.try_send(ScanProgress {
-                        files_found: files_inserted,
-                        files_processed: files_inserted,
-                        bytes_processed: 0,
-                        current_directory: String::new(),
-                        current_file: format!("Indexed {files_inserted} files…"),
-                        errors: errors.clone(),
-                        error_count,
-                        is_complete: false,
-                        elapsed_seconds: start.elapsed().as_secs_f64(),
-                    });
+            for (candidate, hash) in hashed {
+                match hash {
+                    Ok(hash) => buf.push(stub_row(candidate, hash)),
+                    Err(e) => {
+                        error_count += 1;
+                        if errors.len() < MAX_ERROR_DETAILS {
+                            errors.push(format!("fast-hash {}: {e}", candidate.path.display()));
+                        }
+                    }
                 }
             }
-        }
-
-        // Drain final batch.
-        if !buf.is_empty() {
+            if buf.is_empty() {
+                continue;
+            }
             let (inserted, encountered) = flush_stub_batch(&writer_db, &mut buf, &mut errors).await;
             files_inserted += inserted;
             error_count += encountered;
+
+            if files_inserted - last_progress >= STUB_PROGRESS_EVERY {
+                last_progress = files_inserted;
+                let _ = writer_progress.try_send(ScanProgress {
+                    files_found: files_inserted,
+                    files_processed: files_inserted,
+                    bytes_processed: 0,
+                    current_directory: String::new(),
+                    current_file: format!("Indexed {files_inserted} files…"),
+                    errors: errors.clone(),
+                    error_count,
+                    is_complete: false,
+                    elapsed_seconds: start.elapsed().as_secs_f64(),
+                });
+            }
         }
         (files_inserted, errors, error_count)
     });
@@ -447,6 +423,43 @@ async fn run_scan_streaming(
         .await;
 
     Ok(report)
+}
+
+/// A new file's row before anything but its name, size and hash is known.
+fn stub_row(candidate: FileCandidate, file_hash: String) -> PhotoInsert {
+    PhotoInsert {
+        relative_path: candidate.relative_path,
+        file_name: candidate.file_name,
+        file_hash,
+        file_size: candidate.file_size,
+        file_mtime: candidate.mtime,
+        // Everything else stays None / default. Phase 2 fills it in.
+        date_taken: None,
+        date_taken_source: None,
+        gps_latitude: None,
+        gps_longitude: None,
+        location_city: None,
+        location_country: None,
+        camera_make: None,
+        camera_model: None,
+        iso: None,
+        aperture: None,
+        shutter_speed: None,
+        focal_length: None,
+        lens_model: None,
+        flash: None,
+        gps_altitude: None,
+        width: None,
+        height: None,
+        orientation: 1,
+        media_type: candidate.media_type,
+        duration_ms: None,
+        video_codec: None,
+        audio_codec: None,
+        frame_rate: None,
+        bitrate: None,
+        has_audio: false,
+    }
 }
 
 /// Flush a batch of stub rows. Returns `(rows_inserted, errors_encountered)`.

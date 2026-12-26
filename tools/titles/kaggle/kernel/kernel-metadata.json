@@ -1,5 +1,5 @@
 {
-  "id": "chivukulavirinchi/smriti-title-writer",
+  "id": "your-kaggle-name/smriti-title-writer",
   "title": "smriti-title-writer",
   "code_file": "train.py",
   "language": "python",
@@ -8,7 +8,7 @@
   "enable_gpu": true,
   "enable_internet": false,
   "dataset_sources": [
-    "chivukulavirinchi/smriti-title-pairs"
+    "your-kaggle-name/smriti-title-pairs"
   ],
   "competition_sources": [],
   "kernel_sources": [],

@@ -12,11 +12,16 @@ use semver::Version;
 use serde::Deserialize;
 use std::time::Duration;
 
-/// Where GitHub's API lives. Overridable via `SMRITI_GITHUB_API_URL`
-/// (legacy `PHOTOVAULT_GITHUB_API_URL` still honoured) for integration
-/// tests without hitting the real API.
-const DEFAULT_API_URL: &str =
-    "https://api.github.com/repos/ChivukulaVirinchi/photovault/releases/latest";
+/// The repository updates come from: the one named in Cargo.toml.
+const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
+
+/// GitHub's API address for the newest release of a repository's web address.
+fn latest_release_url(repository: &str) -> String {
+    let name = repository
+        .trim_end_matches('/')
+        .trim_start_matches("https://github.com/");
+    format!("https://api.github.com/repos/{name}/releases/latest")
+}
 
 /// Timeout for the single API call. Short enough that a hung network
 /// doesn't block app startup, long enough to survive normal jitter.
@@ -75,6 +80,9 @@ pub enum UpdateCheckError {
     #[error("failed to reach GitHub's release API: {0}")]
     Network(String),
 
+    #[error("no release has been published yet")]
+    NoRelease,
+
     #[error("GitHub returned HTTP {status} from {url}")]
     HttpStatus { status: u16, url: String },
 
@@ -90,14 +98,13 @@ pub enum UpdateCheckError {
 
 /// Check whether a newer release is available.
 ///
-/// Hits `api.github.com/repos/ChivukulaVirinchi/photovault/releases/latest`
-/// by default. Set `SMRITI_GITHUB_API_URL` (or the legacy
+/// Asks GitHub for the newest release of the repository in Cargo.toml. Set `SMRITI_GITHUB_API_URL` (or the legacy
 /// `PHOTOVAULT_GITHUB_API_URL`) to override — used by integration
 /// tests to point at a local mock.
 pub async fn check_for_updates() -> Result<UpdateStatus, UpdateCheckError> {
     let url = std::env::var("SMRITI_GITHUB_API_URL")
         .or_else(|_| std::env::var("PHOTOVAULT_GITHUB_API_URL"))
-        .unwrap_or_else(|_| DEFAULT_API_URL.to_string());
+        .unwrap_or_else(|_| latest_release_url(REPOSITORY));
 
     let client = reqwest::Client::builder()
         .timeout(REQUEST_TIMEOUT)
@@ -114,6 +121,9 @@ pub async fn check_for_updates() -> Result<UpdateStatus, UpdateCheckError> {
         .map_err(|e| UpdateCheckError::Network(e.to_string()))?;
 
     let status = response.status();
+    if status == reqwest::StatusCode::NOT_FOUND {
+        return Err(UpdateCheckError::NoRelease);
+    }
     if !status.is_success() {
         return Err(UpdateCheckError::HttpStatus {
             status: status.as_u16(),
@@ -154,6 +164,15 @@ fn parse_tag_as_version(tag: &str) -> Result<Version, UpdateCheckError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn updates_come_from_this_projects_repository() {
+        assert_eq!(
+            latest_release_url("https://github.com/owner/app/"),
+            "https://api.github.com/repos/owner/app/releases/latest"
+        );
+        assert!(REPOSITORY.starts_with("https://github.com/"));
+    }
 
     #[test]
     fn tag_parses_with_v_prefix() {

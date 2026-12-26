@@ -142,8 +142,8 @@ rustPlatform.buildRustPackage {
 
   meta = {
     description = "Smriti — offline-first desktop photo library with on-device face recognition";
-    homepage = "https://chivukulavirinchi.github.io/photovault/";
-    changelog = "https://github.com/ChivukulaVirinchi/photovault/blob/v${version}/CHANGELOG.md";
+    homepage = "https://github.com/Itapit/photovault";
+    changelog = "https://github.com/Itapit/photovault/blob/v${version}/CHANGELOG.md";
     license = lib.licenses.asl20;
     mainProgram = "smriti-tauri";
     platforms = lib.platforms.linux;

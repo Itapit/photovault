@@ -40,8 +40,8 @@
   "bundle": {
     "active": true,
     "targets": "all",
-    "publisher": "Virinchi Chivukula",
-    "copyright": "2026, Virinchi Chivukula",
+    "publisher": "Itapit",
+    "copyright": "2026, Virinchi Chivukula and Smriti contributors",
     "category": "Photography",
     "shortDescription": "Offline-first photo library manager",
     "longDescription": "Smriti organizes your photos locally — face recognition, smart albums, full-text search, and a portable per-drive index. Nothing is uploaded anywhere.",

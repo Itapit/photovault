@@ -1,8 +1,5 @@
 blank_issues_enabled: false
 contact_links:
   - name: Documentation
-    url: https://chivukulavirinchi.github.io/photovault/
+    url: https://github.com/Itapit/photovault/blob/master/docs/README.md
     about: User guide and FAQ
-  - name: GitHub Discussions
-    url: https://github.com/ChivukulaVirinchi/photovault/discussions
-    about: Ask questions, share ideas, and get help

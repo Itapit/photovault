@@ -440,10 +440,6 @@ export function renderShareCard(
   ctx.fillStyle = theme.inkSoft;
   drawTracked(ctx, "0 SERVERS · 0 SUBSCRIPTIONS · ALL ON MY DRIVE", MARGIN, footerTop, 2.4);
 
-  ctx.font = MONO(20, 400);
-  ctx.fillStyle = theme.inkFaint;
-  drawTracked(ctx, "chivukulavirinchi.github.io/photovault", MARGIN, footerTop + 36, 1.6);
-
   ctx.restore();
   return cells;
 }

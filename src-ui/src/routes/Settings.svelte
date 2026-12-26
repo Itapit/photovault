@@ -1319,7 +1319,7 @@
         Offload face embedding to a free GPU notebook you control.
         Sends only 112×112 face crops (not photos) to a URL you provide.
         Uses local CPU as a fallback only when the matching local embedding model is installed.
-        <a href="https://github.com/anomalyco/photovault/blob/main/docs/face-gpu-bridge.md" target="_blank" rel="noopener" class="inline-link">How to set up a free Kaggle / Colab notebook →</a>
+        <a href="https://github.com/Itapit/photovault/blob/master/docs/face-gpu-bridge.md" target="_blank" rel="noopener" class="inline-link">How to set up a free Kaggle / Colab notebook →</a>
       </p>
       <label class="checkbox" style="margin-bottom: var(--s-3)">
         <input type="checkbox" checked={s.face_gpu_bridge_enabled}

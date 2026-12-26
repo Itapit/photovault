@@ -36,6 +36,15 @@ const MODEL_DIR_NAME: &str = "vit-b-32-siglip2-256-webli";
 const VECTOR_FILE: &str = "vectors.f32";
 const MANIFEST_FILE: &str = "manifest.json";
 
+const POSTER_NOT_READY: &str = "video poster thumbnail is not ready";
+
+/// Photos still to index. A video waits until its poster has been made.
+const PENDING_PHOTOS: &str = "FROM photos p
+     LEFT JOIN semantic_index_state s ON s.photo_id = p.id AND s.model_key = ?1
+     WHERE p.is_trashed = FALSE
+       AND COALESCE(s.status, 'pending') = 'pending'
+       AND (p.media_type != 'video' OR p.thumbnail_path IS NOT NULL)";
+
 /// A file of the search model, from this project's `models-v1` release,
 /// checked against its SHA-256 so it can never silently change.
 struct ModelFile {
@@ -54,7 +63,8 @@ struct ModelFile {
 macro_rules! model_url {
     ($name:literal) => {
         concat!(
-            "https://github.com/ChivukulaVirinchi/photovault/releases/download/models-v1/",
+            env!("CARGO_PKG_REPOSITORY"),
+            "/releases/download/models-v1/",
             $name
         )
     };
@@ -164,7 +174,8 @@ pub struct SemanticIndexCache {
 
 struct SemanticVectorIndex {
     photo_ids: Vec<i64>,
-    vectors: Vec<Vec<f32>>,
+    /// Every photo's vector (unit length), one after another.
+    vectors: Vec<f32>,
 }
 
 impl SemanticVectorIndex {
@@ -178,14 +189,18 @@ impl SemanticVectorIndex {
         if self.photo_ids.is_empty() || limit == 0 {
             return Vec::new();
         }
+        let mut query = query.to_vec();
+        normalize_in_place(&mut query);
         let mut candidates: Vec<_> = self
             .vectors
+            .as_chunks::<SEMANTIC_DIM>()
+            .0
             .iter()
             .zip(&self.photo_ids)
             .filter(|(_, photo_id)| within.is_none_or(|w| w.contains(photo_id)))
             .map(|(vector, photo_id)| SemanticCandidate {
                 photo_id: *photo_id,
-                score: cosine(query, vector).clamp(-1.0, 1.0),
+                score: dot(&query, vector).clamp(-1.0, 1.0),
             })
             .collect();
         let keep = limit.min(candidates.len());
@@ -270,12 +285,11 @@ impl SemanticSearchService {
     pub fn index_stats(&self, conn: &Connection) -> rusqlite::Result<SemanticIndexStats> {
         let indexed = count_state(conn, "indexed")?;
         let failed = count_state(conn, "failed")?;
-        let total_active: u64 = conn.query_row(
-            "SELECT COUNT(*) FROM photos WHERE is_trashed = FALSE",
-            [],
+        let pending = conn.query_row(
+            &format!("SELECT COUNT(*) {PENDING_PHOTOS}"),
+            [SEMANTIC_MODEL_KEY],
             |r| r.get::<_, i64>(0),
         )? as u64;
-        let pending = total_active.saturating_sub(indexed + failed);
         Ok(SemanticIndexStats {
             indexed,
             pending,
@@ -288,16 +302,12 @@ impl SemanticSearchService {
         conn: &Connection,
         limit: usize,
     ) -> rusqlite::Result<Vec<SemanticPhotoInput>> {
-        let mut stmt = conn.prepare(
+        let mut stmt = conn.prepare(&format!(
             "SELECT p.id, p.file_path, p.thumbnail_path, p.media_type
-             FROM photos p
-             LEFT JOIN semantic_index_state s
-               ON s.photo_id = p.id AND s.model_key = ?1
-             WHERE p.is_trashed = FALSE
-               AND COALESCE(s.status, 'pending') = 'pending'
+             {PENDING_PHOTOS}
              ORDER BY p.date_taken IS NULL ASC, p.date_taken DESC, p.id DESC
-             LIMIT ?2",
-        )?;
+             LIMIT ?2"
+        ))?;
         let rows = stmt.query_map(params![SEMANTIC_MODEL_KEY, limit as i64], |row| {
             Ok(SemanticPhotoInput {
                 photo_id: row.get(0)?,
@@ -307,6 +317,16 @@ impl SemanticSearchService {
             })
         })?;
         rows.collect()
+    }
+
+    /// Queue again the videos that failed only because their poster wasn't
+    /// made yet. Returns how many.
+    pub fn retry_videos_without_poster(conn: &Connection) -> rusqlite::Result<usize> {
+        conn.execute(
+            "DELETE FROM semantic_index_state
+              WHERE model_key = ?1 AND status = 'failed' AND last_error = ?2",
+            params![SEMANTIC_MODEL_KEY, POSTER_NOT_READY],
+        )
     }
 
     pub fn mark_failed(conn: &Connection, photo_id: i64, error: &str) -> rusqlite::Result<()> {
@@ -354,6 +374,12 @@ impl SemanticSearchService {
                 Ok(vector) => indexed.push((photo.photo_id, vector)),
                 Err(err) => failed.push((photo.photo_id, err)),
             }
+        }
+
+        // With the drive gone every read fails. That says nothing about the
+        // photos, and a recorded failure is never tried again.
+        if !failed.is_empty() && !crate::db::db_path_for(&self.drive_root).is_file() {
+            return Err("The library's drive was disconnected".into());
         }
 
         self.record_index_batch(conn, &indexed, &failed)
@@ -499,10 +525,10 @@ impl SemanticSearchService {
         // photos; a flat cosine scan is exact and immediately usable.
         let rows = self.load_index_rows(conn).map_err(|e| e.to_string())?;
         let mut photo_ids = Vec::with_capacity(rows.len());
-        let mut vectors = Vec::with_capacity(rows.len());
+        let mut vectors = Vec::with_capacity(rows.len() * SEMANTIC_DIM);
         for row in rows {
             photo_ids.push(row.photo_id);
-            vectors.push(row.vector);
+            vectors.extend_from_slice(&row.vector);
         }
         Ok(SemanticVectorIndex { photo_ids, vectors })
     }
@@ -692,7 +718,7 @@ impl SemanticPhotoInput {
             match safe_join_relative(drive_root, thumbnail) {
                 Ok(path) if path.exists() => return Ok(path),
                 Ok(_) if self.media_type == "video" => {
-                    return Err("video poster thumbnail is not ready".into());
+                    return Err(POSTER_NOT_READY.into());
                 }
                 Err(e) if self.media_type == "video" => {
                     return Err(format!("invalid video thumbnail path: {e}"));
@@ -701,7 +727,7 @@ impl SemanticPhotoInput {
             }
         }
         if self.media_type == "video" {
-            return Err("video poster thumbnail is not ready".into());
+            return Err(POSTER_NOT_READY.into());
         }
         safe_join_relative(drive_root, &self.file_path)
             .map_err(|e| format!("invalid photo path: {e}"))
@@ -1108,6 +1134,21 @@ pub fn relevant_candidates_up_to(
         .collect()
 }
 
+/// Dot product, summed in lanes so the compiler can use SIMD: a plain float
+/// sum must keep its order, and runs one number at a time.
+fn dot(a: &[f32], b: &[f32]) -> f32 {
+    let (a_lanes, a_rest) = a.as_chunks::<8>();
+    let (b_lanes, b_rest) = b.as_chunks::<8>();
+    let mut sums = [0.0_f32; 8];
+    for (x, y) in a_lanes.iter().zip(b_lanes) {
+        for lane in 0..8 {
+            sums[lane] += x[lane] * y[lane];
+        }
+    }
+    let rest: f32 = a_rest.iter().zip(b_rest).map(|(x, y)| x * y).sum();
+    sums.iter().sum::<f32>() + rest
+}
+
 pub fn cosine(a: &[f32], b: &[f32]) -> f32 {
     if a.len() != b.len() {
         return 0.0;
@@ -1296,6 +1337,33 @@ mod tests {
             batch.iter().map(|p| p.photo_id).collect::<Vec<_>>(),
             vec![2]
         );
+    }
+
+    #[test]
+    fn videos_wait_for_their_poster_instead_of_failing() {
+        let conn = setup_semantic_test_conn();
+        conn.execute_batch(
+            "INSERT INTO photos (id, file_path, media_type, thumbnail_path) VALUES
+                (1, 'waiting.mp4', 'video', NULL),
+                (2, 'ready.mp4', 'video', '.photovault/thumbnails/ready.jpg');",
+        )
+        .unwrap();
+        SemanticSearchService::mark_failed(&conn, 2, POSTER_NOT_READY).unwrap();
+        SemanticSearchService::retry_videos_without_poster(&conn).unwrap();
+
+        let svc = SemanticSearchService::new("/drive");
+        let batch = svc.next_pending_batch(&conn, 10).unwrap();
+        assert_eq!(batch.iter().map(|p| p.photo_id).collect::<Vec<_>>(), [2]);
+        assert_eq!(svc.index_stats(&conn).unwrap().pending, 1);
+    }
+
+    #[test]
+    fn dot_matches_cosine_for_unit_vectors() {
+        let mut a: Vec<f32> = (0..SEMANTIC_DIM).map(|i| (i as f32).sin()).collect();
+        let mut b: Vec<f32> = (0..SEMANTIC_DIM).map(|i| (i as f32).cos() + 0.3).collect();
+        normalize_in_place(&mut a);
+        normalize_in_place(&mut b);
+        assert!((dot(&a, &b) - cosine(&a, &b)).abs() < 1e-5);
     }
 
     #[test]

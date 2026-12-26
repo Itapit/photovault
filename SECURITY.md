@@ -5,14 +5,10 @@
 **Please do not report security vulnerabilities through public GitHub issues.**
 
 Use GitHub's private vulnerability reporting:
-[**Report a vulnerability →**](https://github.com/ChivukulaVirinchi/photovault/security/advisories/new)
+[**Report a vulnerability →**](https://github.com/Itapit/photovault/security/advisories/new)
 
 This sends the report to maintainers privately. We will acknowledge receipt
 and coordinate disclosure with you before any details become public.
-
-If you cannot use GitHub Security Advisories, email
-`chivukulakmohan@gmail.com` with subject `[Smriti Security]`.
-PGP key fingerprint will be published on the project website prior to v1.0.
 
 ## Response targets
 
