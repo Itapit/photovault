@@ -1,17 +1,15 @@
 name: Release
 
-# A `v*` tag builds the installers and drafts a GitHub release holding each
-# of them once, with SHA256SUMS. Run by hand it only builds them, to try
-# out: they are attached to the run and no release is made. A pull request
-# that changes the app does the same for Windows, and tests the portable
-# version by using it.
+# Run by hand, it builds the installers and attaches them to the run, to try
+# out. With "Draft a release" ticked it also drafts a GitHub release for the
+# version in Cargo.toml, holding each of them once, with SHA256SUMS;
+# publishing the draft creates the tag. A pull request that changes the app
+# builds for Windows only, and tests the portable version by using it.
 #
 # The optional feature packs (models, ONNX Runtime, place names, Assistant)
 # change far less often and have a release of their own: see assets.yml.
 
 on:
-  push:
-    tags: ["v*"]
   pull_request:
     paths:
       - .github/workflows/release.yml
@@ -22,6 +20,11 @@ on:
       - src-ui/**
       - Cargo.lock
   workflow_dispatch:
+    inputs:
+      draft:
+        description: Draft a release
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -30,16 +33,23 @@ jobs:
   check:
     name: Ready to release
     runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
     steps:
       - uses: actions/checkout@v6
-      - name: The tag is the app's version and its feature packs exist
-        if: github.ref_type == 'tag'
+      - name: The version is new and its feature packs exist
+        id: version
+        if: inputs.draft
         run: |
           set -euo pipefail
-          for v in "$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)" \
-                   "$(jq -r .version src-tauri/tauri.conf.json)"; do
-            test "v$v" = "$GITHUB_REF_NAME" || { echo "::error::Version is $v, tag is $GITHUB_REF_NAME"; exit 1; }
-          done
+          v="$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)"
+          app="$(jq -r .version src-tauri/tauri.conf.json)"
+          test "$v" = "$app" || { echo "::error::Cargo.toml has version $v, tauri.conf.json has $app"; exit 1; }
+          if git ls-remote --exit-code origin "refs/tags/v$v"; then
+            echo "::error::v$v is already released: set a new version"; exit 1
+          fi
+          grep -qF "## [$v]" CHANGELOG.md || { echo "::error::CHANGELOG.md has no part for $v"; exit 1; }
+          echo "tag=v$v" >> "$GITHUB_OUTPUT"
           packs="$(grep -m1 '^repository = ' Cargo.toml | cut -d'"' -f2)$(grep -oE '/releases/download/assets-v[0-9]+' src/bootstrap.rs)"
           curl -fsSL "$packs/SHA256SUMS" || { echo "::error::No feature packs at $packs. Run the Feature packs workflow and publish its draft first."; exit 1; }
 
@@ -188,8 +198,8 @@ jobs:
 
   release:
     name: Draft the release
-    if: github.ref_type == 'tag'
-    needs: build
+    if: inputs.draft
+    needs: [check, build]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -204,11 +214,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.check.outputs.tag }}
         run: |
           set -euo pipefail
           # This version's part of the changelog, then how to install.
-          awk -v v="[${GITHUB_REF_NAME#v}]" '/^## /{on = $2 == v; next} on' CHANGELOG.md > notes.md
-          grep -q '[^[:space:]]' notes.md || echo "::warning::CHANGELOG.md has nothing for $GITHUB_REF_NAME"
+          awk -v v="[${TAG#v}]" '/^## /{on = $2 == v; next} on' CHANGELOG.md > notes.md
           cat >> notes.md <<'EOF'
           ## Installing unsigned builds
 
@@ -224,6 +234,6 @@ jobs:
           sha256sum -- * > ../SHA256SUMS
           cat ../SHA256SUMS
           pre=()
-          case "$GITHUB_REF_NAME" in *-*) pre=(--prerelease) ;; esac
-          gh release create "$GITHUB_REF_NAME" --draft --verify-tag "${pre[@]}" \
-            --title "Smriti $GITHUB_REF_NAME" --notes-file ../notes.md ./* ../SHA256SUMS
+          case "$TAG" in *-*) pre=(--prerelease) ;; esac
+          gh release create "$TAG" --draft --target "$GITHUB_SHA" "${pre[@]}" \
+            --title "Smriti $TAG" --notes-file ../notes.md ./* ../SHA256SUMS

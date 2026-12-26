@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Release Smriti: set the version, commit, tag and push. The tag starts
-# .github/workflows/release.yml, which builds the installers and drafts the
-# GitHub release. On Windows, run it in Git Bash.
+# Prepare a release of Smriti: set the version, commit and push. Then start
+# .github/workflows/release.yml by hand, which builds the installers and drafts
+# the GitHub release; publishing the draft creates the tag. On Windows, run
+# this in Git Bash.
 #
 #   scripts/release.sh 0.6.0
 #   scripts/release.sh 0.6.0-rc.1     (marked as a pre-release)
@@ -32,14 +33,14 @@ perl -0pi -e 's/"version": "[^"]*"/"version": "$ENV{version}"/' src-tauri/tauri.
 cargo update -q -p smriti
 
 git --no-pager diff -- "${files[@]}"
-read -rp "Commit this, tag $tag and push both? [y/N] " answer
+read -rp "Commit this and push it? [y/N] " answer
 if [[ "$answer" != [Yy]* ]]; then
   git checkout -q -- "${files[@]}"
   die "Cancelled; nothing changed."
 fi
 
-# Already at this version: tag the commit as it is.
+# Already at this version: nothing to commit.
 git diff --quiet -- "${files[@]}" || git commit -qm "chore(release): $tag" -- "${files[@]}"
-git tag -a "$tag" -m "Smriti $tag"
-git push --atomic origin master "$tag"
-echo "Building: https://github.com/Itapit/photovault/actions/workflows/release.yml"
+git push origin master
+echo "Now choose Run workflow, with \"Draft a release\" ticked:"
+echo "https://github.com/Itapit/photovault/actions/workflows/release.yml"

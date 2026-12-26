@@ -1,9 +1,9 @@
 # Smriti Release Checklist
 
 A tick-off list of everything that needs to happen outside the code
-before tagging a release. `scripts/release.sh` sets the version, commits,
-tags and pushes; the tag starts `.github/workflows/release.yml`, which
-builds the installers and drafts the GitHub release.
+before a release. `scripts/release.sh` sets the version, commits and pushes;
+`.github/workflows/release.yml`, run by hand, builds the installers and drafts
+the GitHub release. Publishing the draft creates the tag.
 
 ---
 
@@ -48,7 +48,7 @@ side). That format is not strict SemVer and confuses tooling — prefer
 
 The downloads behind the optional features (models, ONNX Runtime, place
 names, Assistant) are in a release of their own, `assets-v1`, which app
-releases share. A tag doesn't rebuild them, and fails early if they are not
+releases share. An app release doesn't rebuild them, and fails early if they are not
 published.
 
 - Models live in the `models-v1` release, as plain files:
@@ -94,7 +94,8 @@ published.
 - [ ] Move what is under `[Unreleased]` in `CHANGELOG.md` to a
       `[X.Y.Z] — date` heading and commit it: it becomes the release notes.
 - [ ] `scripts/release.sh X.Y.Z` (Git Bash on Windows). It shows the
-      version change and asks before it commits, tags and pushes.
+      version change and asks before it commits and pushes.
+- [ ] **Actions → Release → Run workflow**, with **Draft a release** ticked.
 
 The workflow builds each installer once, under a name without a version:
 `Smriti-Windows-x64-Setup.exe`, `Smriti-Windows-x64.msi`,
@@ -108,7 +109,7 @@ in-app updater look for these names, and the updater needs the `x64` or
 
 While the workflow runs (~15–30 minutes):
 
-- [ ] Watch the workflow at **Actions → Release → run for vX.Y.Z**.
+- [ ] Watch the workflow at **Actions → Release**, the run you started.
       Every job must be green.
 - [ ] Once drafted, open **Releases → vX.Y.Z (Draft)** and confirm:
   - The six installers and the portable zip are attached, once each.
@@ -119,7 +120,7 @@ While the workflow runs (~15–30 minutes):
 #### For release-candidate (`-rc.N`) tags
 
 - [ ] Confirm the draft is marked as a pre-release. The workflow
-      detects the SemVer prerelease separator in the tag. For a
+      detects the SemVer prerelease separator in the version. For a
       pre-release, the website's `/releases/latest/download/...`
       links keep pointing at the previous *stable* (which is what
       you want — rc users come find rc explicitly).
@@ -157,7 +158,8 @@ do not interpret a timeout setting as process isolation.
 
 - [ ] Read the draft's notes. They are this version's part of
       `CHANGELOG.md` and the install steps; edit them if needed.
-- [ ] Click **Publish release**.
+- [ ] Click **Publish release**. This creates the tag `vX.Y.Z` on the commit
+      the installers were built from.
 
 ### 5. Announce
 
