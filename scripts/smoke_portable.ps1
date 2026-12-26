@@ -1,8 +1,10 @@
-# Open the portable package from two drive letters, as two computers would:
-#   smoke_portable.ps1 <Smriti-Windows-x64-Portable.zip>
-# Passes when the library opens both times and nothing is left in the
-# user's profile. Meant for CI: needs drive letters S: and T: free.
-param([Parameter(Mandatory)][string]$Zip)
+# Use the portable package from two drive letters, as two computers would:
+#   smoke_portable.ps1 <Smriti-Windows-x64-Portable.zip> [folder for screenshots]
+# Each time, portable_ui.mjs clicks through the app. Passes when everything
+# done the first time is still there the next times, and nothing is left in
+# the user's profile. Meant for CI: needs drive letters S: and T: free, and
+# playwright-core installed.
+param([Parameter(Mandatory)][string]$Zip, [string]$Shots = [IO.Path]::GetTempPath())
 $ErrorActionPreference = "Stop"
 
 $disk = Join-Path ([IO.Path]::GetTempPath()) "smriti-ssd-$PID"
@@ -11,9 +13,21 @@ Get-ChildItem -Recurse -File $disk | ForEach-Object { "{0,12:N0}  {1}" -f $_.Len
 
 New-Item -ItemType Directory "$disk\Photos", "$disk\Smriti\SmritiData" | Out-Null
 Add-Type -AssemblyName System.Drawing
-$bitmap = New-Object System.Drawing.Bitmap 1200, 900
-$bitmap.Save("$disk\Photos\test.jpg", [System.Drawing.Imaging.ImageFormat]::Jpeg)
-$bitmap.Dispose()
+# Three pictures that look nothing alike, days apart, so none are stacked.
+foreach ($n in 1..3) {
+    $bitmap = New-Object System.Drawing.Bitmap 1200, 900
+    $canvas = [System.Drawing.Graphics]::FromImage($bitmap)
+    $canvas.Clear(@([System.Drawing.Color]::SteelBlue, [System.Drawing.Color]::Goldenrod, [System.Drawing.Color]::SeaGreen)[$n - 1])
+    switch ($n) {
+        1 { $canvas.FillEllipse([System.Drawing.Brushes]::White, 100, 100, 500, 500) }
+        2 { $canvas.FillRectangle([System.Drawing.Brushes]::Black, 700, 0, 300, 900) }
+        3 { foreach ($x in 0..5) { $canvas.FillRectangle([System.Drawing.Brushes]::Navy, 0, $x * 150, 1200, 60) } }
+    }
+    $canvas.Dispose()
+    $bitmap.Save("$disk\Photos\photo$n.jpg", [System.Drawing.Imaging.ImageFormat]::Jpeg)
+    $bitmap.Dispose()
+    (Get-Item "$disk\Photos\photo$n.jpg").LastWriteTime = (Get-Date).AddDays(-10 * $n)
+}
 # A library remembered on another computer.
 @{
     theme = "dark"; thumbnail_size = 500; face_detection_confidence = 0.25
@@ -32,6 +46,7 @@ function Get-Webview {
         Where-Object CommandLine -like "*SmritiData*"
 }
 
+$state = Join-Path ([IO.Path]::GetTempPath()) "smriti-ui-$PID.json"
 $round = 0
 foreach ($letter in "S:", "T:", "S:", "T:") {
     $round++
@@ -43,6 +58,8 @@ foreach ($letter in "S:", "T:", "S:", "T:") {
     $app = $null
     $works = $false
     try {
+        $port = 9300 + $round
+        $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=$port"
         $app = Start-Process "$letter\Smriti\Smriti.exe" -WorkingDirectory "$letter\Smriti" -RedirectStandardError $log -PassThru
         $opened = $false
         for ($i = 0; $i -lt 60 -and -not $opened -and -not $app.HasExited; $i++) {
@@ -51,13 +68,15 @@ foreach ($letter in "S:", "T:", "S:", "T:") {
         }
         if ($app.HasExited) { throw "Smriti closed by itself from ${letter}, exit code $($app.ExitCode)" }
         if (-not $opened) { throw "The library didn't open from $letter" }
-        Start-Sleep -Seconds 5
+        "Round ${round}: opened from $letter after about $i s"
+        node "$PSScriptRoot\portable_ui.mjs" $port $state $Shots
+        if ($LASTEXITCODE -ne 0) { throw "Using the app from $letter failed" }
         if (-not $app.CloseMainWindow() -or -not $app.WaitForExit(30000)) { throw "Smriti didn't close from $letter" }
         # Windows won't eject a drive while the window's processes use it.
         $wait = [Diagnostics.Stopwatch]::StartNew()
         while ((Get-Webview) -and $wait.Elapsed.TotalSeconds -lt 30) { Start-Sleep -Milliseconds 250 }
         if (Get-Webview) { throw "The drive is still in use 30 seconds after closing" }
-        "Round ${round}: opened from $letter after about $i s, drive free $([math]::Round($wait.Elapsed.TotalSeconds, 1)) s after closing"
+        "  closed, drive free after $([math]::Round($wait.Elapsed.TotalSeconds, 1)) s"
         $works = $true
     } finally {
         if (-not $works) {
@@ -74,6 +93,7 @@ foreach ($letter in "S:", "T:", "S:", "T:") {
 $saved = (Get-Content -Raw "$disk\Smriti\SmritiData\config.json" | ConvertFrom-Json).remembered_drives
 if (@($saved).Count -ne 1 -or $saved[0] -ne "<app-drive>\Photos") { throw "Library remembered as: $saved" }
 if (-not (Test-Path "$disk\Smriti\SmritiData\webview")) { throw "The window's storage isn't on the drive" }
+if (-not (Test-Path "$disk\Smriti\SmritiData\assets\data\geonames.db")) { throw "The place names weren't downloaded to the drive" }
 $left = @($profileFolders | Where-Object { (Test-Path $_) -and $_ -notin $before })
 if ($left) { throw "Left on the computer: $left" }
 "The portable package works."

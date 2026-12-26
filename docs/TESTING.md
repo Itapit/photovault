@@ -200,3 +200,13 @@ at a glance.
 If a DTO change *isn't* intentional (a typo, an accidental
 field-rename during a refactor), the failing test catches it
 before the frontend breaks at runtime.
+
+## Portable version, end to end
+
+Pull requests that change the app also build the Windows packages (the
+Release workflow) and use the portable one as a person would. It is opened
+from two drive letters in turn, and `scripts/portable_ui.mjs` clicks through
+the real window: photos and thumbnails, a favourite, an album, the theme and
+one feature download. The later rounds check that all of it is still there and
+that nothing was left in the user's profile. A failed run keeps a screenshot
+in the run's `portable-test` artifact.
