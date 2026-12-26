@@ -39,11 +39,9 @@ most of what you see here. It is now developed separately; see
   its settings and your library together on one drive. Plug it into another
   Windows computer and carry on, with nothing to install. See
   [Portable version](docs/user-guide/portable.md).
-- **Place names that work in Israel.** Photos taken in Israel are named after
-  the closest town or village, not the closest big city. The Golan, East
-  Jerusalem and the West Bank are labelled Israel.
-- **The right country near a border.** Country borders are checked, so a photo
-  from Tiberias is no longer filed under Irbid, Jordan.
+- **Better country and place names.** The way Smriti decides which country and
+  town a photo belongs to has changed: it now checks real country borders, so
+  photos taken near one are no longer named after a city on the other side.
 - **Safer with drives that come and go.** Unplugging a drive in the middle of
   a scan no longer erases dates and places, and photos that went missing come
   back from the trash when their files do.
@@ -217,8 +215,8 @@ machine — ever. No telemetry, no analytics, no "anonymous usage statistics."
    (`server.arcgisonline.com`, `s3.amazonaws.com`). Cached locally. For
    journeys, also the GeoNames place list of each country you have photos in
    (`download.geonames.org`), once per country; the request names only the
-   country. Israel's list is also fetched after a scan that finds photos taken
-   there, to name them after the closest village. If you turn on **Roads** for
+   country. Where Smriti names photos after the
+   closest village, that list is also fetched after a scan. If you turn on **Roads** for
    journeys, the ends of each gap between photos far apart (rounded to about
    1 km) go to the OpenStreetMap route service (`routing.openstreetmap.de`),
    once per journey. Off by default.
