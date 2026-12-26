@@ -291,6 +291,11 @@ impl AppConfig {
 
     fn load_from_disk() -> Self {
         let path = Self::config_path();
+        // The portable version starts fresh: what this computer has saved
+        // belongs to the installed one.
+        if crate::portable::is_portable() && !path.exists() {
+            return Self::default();
+        }
         // If the new path is empty but a pre-rename config exists,
         // pick that up once so upgrading users don't lose their settings.
         let read_path = if path.exists() {
@@ -307,6 +312,9 @@ impl AppConfig {
         match std::fs::read_to_string(&read_path) {
             Ok(content) => match serde_json::from_str::<Self>(&content) {
                 Ok(mut cfg) => {
+                    if let Some(drive) = crate::portable::drive() {
+                        cfg.map_libraries(|path| crate::portable::from_saved(path, drive));
+                    }
                     cfg.validate();
                     cfg.migrate_config_defaults();
                     cfg
@@ -438,7 +446,14 @@ impl AppConfig {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        let content = serde_json::to_string_pretty(self)?;
+        let content = match crate::portable::drive() {
+            Some(drive) => {
+                let mut saved = self.clone();
+                saved.map_libraries(|path| crate::portable::to_saved(path, drive));
+                serde_json::to_string_pretty(&saved)?
+            }
+            None => serde_json::to_string_pretty(self)?,
+        };
         use std::io::Write;
         let mut staged =
             tempfile::NamedTempFile::new_in(path.parent().expect("config has a parent"))?;
@@ -453,8 +468,17 @@ impl AppConfig {
         Ok(())
     }
 
+    fn map_libraries(&mut self, map: impl Fn(&std::path::Path) -> PathBuf) {
+        for path in &mut self.remembered_drives {
+            *path = map(path);
+        }
+    }
+
     /// Config file path.
     pub fn config_path() -> PathBuf {
+        if let Some(data) = crate::portable::data_dir() {
+            return data.join("config.json");
+        }
         dirs::config_dir()
             .unwrap_or_else(|| PathBuf::from("."))
             .join("smriti")

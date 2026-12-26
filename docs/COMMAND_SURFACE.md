@@ -679,7 +679,7 @@ space (schema v34: `photo_engagement`, `photo_taste`) when Memories opens
 and the signals changed; memory curation, covers, ranking and collage
 picks read `photo_taste`.
 
-| `library.cache_location` | `{}` | `{ on_this_computer: bool, folder: Option<String>, default_folder: Option<String>, library_on_removable_drive: bool }` |
+| `library.cache_location` | `{}` | `{ on_this_computer: bool, folder: Option<String>, default_folder: Option<String>, library_on_removable_drive: bool, portable: bool }` |
 | `library.cache_location_set` | `{ on_this_computer: bool, folder: Option<String> }` | `{ job_id: String }` |
 
 `library.cache_location_set` moves the library's thumbnails and face crops

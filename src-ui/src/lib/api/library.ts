@@ -99,4 +99,6 @@ export interface CacheLocationDto {
   folder: string | null;
   default_folder: string | null;
   library_on_removable_drive: boolean;
+  /** The portable version always keeps them in the library. */
+  portable: boolean;
 }

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- A portable version for Windows: one folder that runs from an external drive
+  without installing. Settings, feature downloads and thumbnails stay on the
+  drive, and your library opens again when the drive gets another letter on
+  another computer.
+
 ### Changed
 - Smriti downloads its models, feature packs and updates from this project's
   own repository, and no longer contacts or links to the one it was forked

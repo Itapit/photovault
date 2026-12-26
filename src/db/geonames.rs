@@ -46,6 +46,9 @@ pub fn geonames_db_path() -> PathBuf {
 /// Mirrors `bootstrap::candidate_asset_roots` but inlined here to avoid
 /// pulling that helper into a public surface.
 fn candidate_geonames_roots() -> Vec<PathBuf> {
+    if crate::portable::is_portable() {
+        return crate::bootstrap::asset_roots();
+    }
     let mut roots = Vec::new();
     roots.push(crate::bootstrap::default_asset_install_dir());
     if let Ok(from_env) = std::env::var("SMRITI_ASSET_DIR") {

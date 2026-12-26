@@ -215,6 +215,9 @@ pub fn project_root() -> PathBuf {
 }
 
 pub fn default_asset_install_dir() -> PathBuf {
+    if let Some(data) = crate::portable::data_dir() {
+        return data.join("assets");
+    }
     dirs::data_dir()
         .unwrap_or_else(|| PathBuf::from("."))
         .join("smriti")
@@ -309,6 +312,12 @@ fn asset_health_in_root(root: &Path) -> AssetHealth {
 }
 
 fn candidate_asset_roots() -> Vec<PathBuf> {
+    if let Some(app_dir) = crate::portable::app_dir() {
+        // Only what is on the drive. Features installed on this computer
+        // would look installed here and be missing on the next one.
+        return vec![default_asset_install_dir(), app_dir.to_path_buf()];
+    }
+
     let mut roots = Vec::new();
 
     roots.push(default_asset_install_dir());

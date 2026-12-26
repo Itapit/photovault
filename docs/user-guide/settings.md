@@ -107,7 +107,9 @@ When an update is available, a banner appears at the top of the app
 with a **Download** button. What the button does depends on how you
 installed Smriti:
 
-- **AppImage, portable Windows zip** — downloads the new artifact,
+- **Portable Windows version** — opens the release page. Copy the new
+  files over the old ones and keep the `SmritiData` folder.
+- **AppImage** — downloads the new artifact,
   verifies its SHA256 against the published `SHA256SUMS`, and
   atomically replaces the running binary. You'll be prompted to
   relaunch.

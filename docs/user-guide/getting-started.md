@@ -28,6 +28,9 @@ Download the installer from the [latest GitHub release](https://github.com/Itapi
 - **Linux:** install the `.deb`/`.rpm`, or mark the AppImage executable with
   `chmod +x` and run it.
 
+To run Smriti from an external drive without installing it, see
+[Portable version](portable.md).
+
 Official releases include `SHA256SUMS` beside the installers. These warnings
 are a consequence of the missing signing certificates, not an additional
 installer or download that you need to find.
