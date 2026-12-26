@@ -13,20 +13,24 @@ Get-ChildItem -Recurse -File $disk | ForEach-Object { "{0,12:N0}  {1}" -f $_.Len
 
 New-Item -ItemType Directory "$disk\Photos", "$disk\Smriti\SmritiData" | Out-Null
 Add-Type -AssemblyName System.Drawing
-# Three pictures that look nothing alike, days apart, so none are stacked.
-foreach ($n in 1..3) {
+# Pictures from Tiberias that look nothing alike, taken days apart, so none
+# are stacked. Five, because Smriti looks up a country's towns from there on.
+foreach ($n in 1..5) {
     $bitmap = New-Object System.Drawing.Bitmap 1200, 900
     $canvas = [System.Drawing.Graphics]::FromImage($bitmap)
-    $canvas.Clear(@([System.Drawing.Color]::SteelBlue, [System.Drawing.Color]::Goldenrod, [System.Drawing.Color]::SeaGreen)[$n - 1])
+    $canvas.Clear(@([System.Drawing.Color]::SteelBlue, [System.Drawing.Color]::Goldenrod, [System.Drawing.Color]::SeaGreen, [System.Drawing.Color]::White, [System.Drawing.Color]::Black)[$n - 1])
     switch ($n) {
         1 { $canvas.FillEllipse([System.Drawing.Brushes]::White, 100, 100, 500, 500) }
         2 { $canvas.FillRectangle([System.Drawing.Brushes]::Black, 700, 0, 300, 900) }
         3 { foreach ($x in 0..5) { $canvas.FillRectangle([System.Drawing.Brushes]::Navy, 0, $x * 150, 1200, 60) } }
+        4 { $canvas.FillEllipse([System.Drawing.Brushes]::Crimson, 600, 300, 550, 550) }
+        5 { foreach ($x in 0..4) { $canvas.FillRectangle([System.Drawing.Brushes]::Orange, $x * 240, 0, 120, 900) } }
     }
     $canvas.Dispose()
     $bitmap.Save("$disk\Photos\photo$n.jpg", [System.Drawing.Imaging.ImageFormat]::Jpeg)
     $bitmap.Dispose()
-    (Get-Item "$disk\Photos\photo$n.jpg").LastWriteTime = (Get-Date).AddDays(-10 * $n)
+    node "$PSScriptRoot\geotag_jpeg.mjs" "$disk\Photos\photo$n.jpg" 32.794 35.5308 "2024:05:0$n 10:00:00"
+    if ($LASTEXITCODE -ne 0) { throw "Couldn't geotag photo $n" }
 }
 # A library remembered on another computer.
 @{

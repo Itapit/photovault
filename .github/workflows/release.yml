@@ -16,6 +16,7 @@ on:
     paths:
       - .github/workflows/release.yml
       - scripts/*portable*
+      - scripts/geotag_jpeg.mjs
       - src/**
       - src-tauri/**
       - src-ui/**

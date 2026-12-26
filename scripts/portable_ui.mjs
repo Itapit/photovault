@@ -3,7 +3,7 @@
 //
 // The first run looks at a photo, makes changes and downloads a feature. The
 // next runs, on "another computer", expect all of it to still be there.
-// Started by smoke_portable.ps1, which opens the app.
+// Started by smoke_portable.ps1, which opens the app on photos from Tiberias.
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -11,7 +11,7 @@ import { chromium } from "playwright-core";
 
 const [port, stateFile, shots] = process.argv.slice(2);
 const ALBUM = "On the SSD";
-const PHOTOS = 3;
+const PHOTOS = 5;
 
 const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
 const page = browser.contexts()[0].pages()[0];
@@ -93,6 +93,18 @@ async function laterRun() {
   await page.locator('button[aria-label="Favourite"][aria-pressed="true"]').waitFor();
   await page.getByRole("button", { name: "Back", exact: true }).click();
   step("the favourite is still there");
+
+  // The names of Israel's towns are downloaded after a scan, and the photos
+  // are named again when they arrive.
+  let named = "";
+  for (const until = Date.now() + 120_000; !named.includes("Tiberias, Israel"); ) {
+    assert.ok(Date.now() < until, `the photo from Tiberias is named: ${named}`);
+    await page.waitForTimeout(2000);
+    await openPhoto(photo);
+    named = await page.locator("body").innerText();
+    await page.getByRole("button", { name: "Back", exact: true }).click();
+  }
+  step("a photo from Tiberias says so");
 
   await go("/albums");
   await page.locator("a.card", { hasText: ALBUM }).waitFor();

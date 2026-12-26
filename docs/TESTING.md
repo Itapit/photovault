@@ -207,6 +207,7 @@ Pull requests that change the app also build the Windows packages (the
 Release workflow) and use the portable one as a person would. It is opened
 from two drive letters in turn, and `scripts/portable_ui.mjs` clicks through
 the real window: photos and thumbnails, a favourite, an album, the theme and
-one feature download. The later rounds check that all of it is still there and
-that nothing was left in the user's profile. A failed run keeps a screenshot
+one feature download. The later rounds check that all of it is still there,
+that photos taken in Tiberias are named so, and that nothing was left in the
+user's profile. A failed run keeps a screenshot
 in the run's `portable-test` artifact.
