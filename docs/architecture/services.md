@@ -16,7 +16,7 @@ it. Services are the unit of integration testing in `tests/`.
 | `thumbnail` | Three preview sizes plus decoded-resolution display renditions, lazy + cached. |
 | `image_io` | Decodes JPEG/PNG/WebP/HEIC + RAW preview extraction. |
 | `raw_preview` | Extracts embedded JPEG previews from TIFF-based RAWs. |
-| `geocoding` | Resolves GPS → city/country via local GeoNames DB. |
+| `geocoding` | Resolves GPS → city/country via local GeoNames DB: `borders` finds the country, then the best city in that country names the photo (in Israel, the closest town or village). |
 | `face_processor` | Detection + embedding + clustering orchestration. |
 | `search` | Translates `SearchQuery` → SQL → result rows. |
 | `insights` | Aggregates per-day / per-month / per-person counts. |

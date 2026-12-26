@@ -18,6 +18,7 @@ use rusqlite::params;
 use crate::db::Database;
 use crate::models::MediaType;
 use crate::services::exif_extractor::ExifExtractor;
+use crate::services::places::PlacesIndex;
 use crate::services::scanner::media_type_for_path;
 use crate::services::GeocodingService;
 
@@ -80,7 +81,9 @@ async fn run_metadata_job(
 
     let geonames_path = crate::db::geonames::geonames_db_path();
     let geocoder = if geonames_path.exists() {
-        GeocodingService::new(&geonames_path).ok()
+        GeocodingService::new(&geonames_path)
+            .ok()
+            .map(|g| g.with_places(PlacesIndex::open_default()))
     } else {
         None
     };

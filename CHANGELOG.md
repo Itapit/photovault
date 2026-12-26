@@ -21,8 +21,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   faster, and a stopped duplicate check keeps the work it has done.
 - Checking for updates before the first release says so, instead of showing
   an HTTP error.
+- Photos in Israel are named after the closest town or village, not the
+  closest big city: Tiberias and Eilat rather than Haifa or nothing. The list
+  of villages is downloaded once from GeoNames after a scan. The Golan, East
+  Jerusalem and the West Bank are labelled Israel.
 
 ### Fixed
+- Photos taken near a border are no longer named after a big city in the
+  neighbouring country, such as Tiberias shown as Irbid, Jordan. Place names
+  already in a library are redone once, automatically.
 - Portrait HEIC photos (iPhone) were turned twice and shown on their side.
   Those already in the library are drawn again the first time it is opened.
 - Photos moved to the trash because their file was missing come back when the

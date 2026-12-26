@@ -12,6 +12,13 @@ Geographical data used for offline reverse geocoding.
   names (per-country files downloaded from `download.geonames.org` for the
   countries a library has photos in, kept in `places.db`)
 
+### Natural Earth
+Country borders used to tell which country a photo was taken in, bundled as
+`assets/borders/countries.bin` (built by `scripts/build_borders.mjs` from the
+`world-atlas` package's 1:10m countries).
+- License: public domain; `world-atlas` packaging under ISC
+- Attribution: Made with Natural Earth, https://www.naturalearthdata.com/
+
 ### OpenStreetMap
 Map tiles used in the Map view.
 - License: [Open Database License (ODbL)](https://www.openstreetmap.org/copyright)

@@ -200,7 +200,8 @@ machine — ever. No telemetry, no analytics, no "anonymous usage statistics."
    (`server.arcgisonline.com`, `s3.amazonaws.com`). Cached locally. For
    journeys, also the GeoNames place list of each country you have photos in
    (`download.geonames.org`), once per country; the request names only the
-   country. If you turn on **Roads** for journeys, the ends of each gap
+   country. Israel's list is also fetched after a scan that finds photos taken
+   there, to name them after the closest village. If you turn on **Roads** for journeys, the ends of each gap
    between photos far apart (rounded to about 1 km) go to the OpenStreetMap route service
    (`routing.openstreetmap.de`), once per journey. Off by default.
 2. **Asset pack download** (`github.com/.../releases`, ~285 MB), one-time, opt-in.
