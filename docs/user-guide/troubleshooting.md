@@ -1,8 +1,8 @@
 # Troubleshooting
 
 Common issues and how to resolve them. If something here doesn't
-match what you're seeing, open a [GitHub
-Discussion](https://github.com/ChivukulaVirinchi/photovault/discussions)
+match what you're seeing, open an
+[issue](https://github.com/Itapit/photovault/issues)
 with your OS, Smriti version, and the symptom.
 
 ## Face features are disabled
@@ -117,7 +117,7 @@ verified publisher and SmartScreen may stop the installer on first use.
 **Installation path:** On **Windows protected your PC**, click **More info**
 → **Run anyway**. Approve **Install anyway** or the UAC prompt if it follows,
 complete the installer, and launch Smriti from the Start menu. Download Smriti
-only from its website or GitHub release page; the `SHA256SUMS` file alongside
+only from its GitHub release page; the `SHA256SUMS` file alongside
 each release lets you verify the downloaded file.
 
 ## macOS Gatekeeper warned me before launching Smriti
@@ -157,4 +157,4 @@ visible.
 
 - [FAQ](faq.md) — quick answers to common questions
 - [Settings](settings.md) — the maintenance actions
-- [GitHub Issues](https://github.com/ChivukulaVirinchi/photovault/issues) — bug reports
+- [GitHub Issues](https://github.com/Itapit/photovault/issues) — bug reports

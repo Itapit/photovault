@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Smriti downloads its models, feature packs and updates from this project's
+  own repository, and no longer contacts or links to the one it was forked
+  from.
+- Scanning reads several new files at once, visual search compares photos
+  faster, and a stopped duplicate check keeps the work it has done.
+- Checking for updates before the first release says so, instead of showing
+  an HTTP error.
+
+### Fixed
+- Portrait HEIC photos (iPhone) were turned twice and shown on their side.
+  Those already in the library are drawn again the first time it is opened.
+- Photos moved to the trash because their file was missing come back when the
+  file does. Before, they stayed there, and emptying the trash deleted the
+  returned originals.
+- Unplugging the drive while photo details are being read no longer erases
+  dates and places, and while visual search is indexing no longer marks
+  photos as failed for good.
+- Reading a video's details again no longer loses its length and size.
+- Videos wait for their poster before visual search indexes them.
+- Photos whose faces couldn't be read are tried again, not recorded as having
+  no faces.
+- Two questions asked while the on-device Assistant starts no longer start it
+  twice.
+- Opening Smriti when it is already running brings its window forward.
+
 ## [0.6.0] — 2026-12-15
 
 In short: relive your trips on the map, an Assistant that runs on your own

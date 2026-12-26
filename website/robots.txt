@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://chivukulavirinchi.github.io/photovault/sitemap.xml
+Sitemap: https://itapit.github.io/photovault/sitemap.xml

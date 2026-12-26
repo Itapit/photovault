@@ -16,8 +16,7 @@ close it.
 
 ## Install Smriti
 
-Download the installer from the [Smriti website](https://chivukulavirinchi.github.io/photovault/#download)
-or the [latest GitHub release](https://github.com/ChivukulaVirinchi/photovault/releases/latest).
+Download the installer from the [latest GitHub release](https://github.com/Itapit/photovault/releases/latest).
 
 - **Windows:** Smriti does not have a code-signing certificate yet. If
   SmartScreen shows **Windows protected your PC**, click **More info** →

@@ -93,6 +93,7 @@ async fn start_semantic_indexing_job(app: AppHandle, state: &AppState) -> Comman
             let mut conn = open_secondary(&db_path).map_err(|e| e.to_string())?;
             let svc = SemanticSearchService::new(&drive_root);
             let mut runner = SemanticSearchService::image_runner()?;
+            SemanticSearchService::retry_videos_without_poster(&conn).map_err(|e| e.to_string())?;
             let mut processed = 0u64;
             let total = svc.index_stats(&conn).map_err(|e| e.to_string())?.pending;
             let started_inner = Instant::now();

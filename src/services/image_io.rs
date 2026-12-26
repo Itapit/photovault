@@ -119,7 +119,7 @@ fn decode_raw_via_preview(path: &Path) -> Result<DynamicImage, String> {
 
 #[cfg(feature = "heic")]
 fn decode_heic(path: &Path) -> Result<DynamicImage, String> {
-    use libheif_rs::{ColorSpace, HeifContext, LibHeif, RgbChroma};
+    use libheif_rs::{ColorSpace, DecodingOptions, HeifContext, LibHeif, RgbChroma};
 
     let lib = LibHeif::new();
     let ctx = HeifContext::read_from_file(
@@ -130,15 +130,25 @@ fn decode_heic(path: &Path) -> Result<DynamicImage, String> {
     let handle = ctx
         .primary_image_handle()
         .map_err(|e| format!("HEIC primary_image_handle: {}", e))?;
+    // Phones record a turned photo in EXIF as well as in the container, and
+    // callers apply the EXIF orientation themselves, as for every format.
+    // Leave the container's out then, or the photo is turned twice.
+    let turned_by_exif = crate::services::exif_extractor::ExifExtractor::extract(path)
+        .orientation
+        .is_some_and(|o| (2..=8).contains(&o));
+    let mut options = DecodingOptions::new();
+    if let Some(options) = options.as_mut() {
+        options.set_ignore_transformations(turned_by_exif);
+    }
     let img = lib
-        .decode(&handle, ColorSpace::Rgb(RgbChroma::Rgb), None)
+        .decode(&handle, ColorSpace::Rgb(RgbChroma::Rgb), options)
         .map_err(|e| format!("HEIC decode: {}", e))?;
 
     let planes = img.planes();
     let plane = planes
         .interleaved
         .ok_or_else(|| "HEIC: missing interleaved RGB plane".to_string())?;
-    let (w, h) = (plane.width as u32, plane.height as u32);
+    let (w, h) = (plane.width, plane.height);
     let stride = plane.stride;
     let mut buf = Vec::with_capacity((w as usize) * (h as usize) * 3);
     for y in 0..(h as usize) {
@@ -165,4 +175,26 @@ fn decode_heic(path: &Path) -> Result<DynamicImage, String> {
         "HEIC support not compiled in (rebuild with --features heic to decode {})",
         path.display()
     ))
+}
+
+#[cfg(all(test, feature = "heic"))]
+mod heic_tests {
+    use super::*;
+    use crate::services::{exif_extractor::ExifExtractor, image_utils::apply_exif_orientation};
+
+    /// Phones say a photo is rotated twice: in EXIF, and in the HEIC
+    /// container. The fixture is 400x200 with a red top-left square, to be
+    /// turned a quarter clockwise.
+    #[test]
+    fn a_portrait_heic_is_turned_once() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/portrait-orientation-6.heic");
+        let orientation = ExifExtractor::extract(&path).orientation.unwrap_or(1);
+        assert_eq!(orientation, 6);
+        let shown =
+            apply_exif_orientation(open_image(&path).unwrap(), orientation.into()).to_rgb8();
+        assert_eq!(shown.dimensions(), (200, 400));
+        let is_red = |x, y| shown.get_pixel(x, y)[1] < 100;
+        assert!(is_red(150, 50) && !is_red(50, 50) && !is_red(50, 350));
+    }
 }

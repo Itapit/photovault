@@ -1259,6 +1259,8 @@ pub struct ReconcileDto {
     pub moved: u64,
     pub removed: u64,
     pub modified: u64,
+    /// Photos trashed earlier for a missing file, restored now it is back.
+    pub returned: u64,
     /// Missing photos left in place because so many vanished at once that
     /// a disconnected folder is likelier than a deletion. The UI asks the
     /// user before trashing them.

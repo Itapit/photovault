@@ -18,6 +18,8 @@ pub struct IndexChanges {
     pub removed: Vec<(i64, PathBuf)>,
     pub moved: Vec<(i64, PathBuf, PathBuf)>,
     pub modified: Vec<(i64, PathBuf)>,
+    /// Photos in the trash only because their file was gone, and it is back.
+    pub returned: Vec<i64>,
     /// Folders or files the walk could not read. Indexed photos under them
     /// are left alone rather than reported as removed.
     pub unreadable: usize,
@@ -29,6 +31,7 @@ impl IndexChanges {
             && self.removed.is_empty()
             && self.moved.is_empty()
             && self.modified.is_empty()
+            && self.returned.is_empty()
     }
 }
 
@@ -38,6 +41,7 @@ pub struct ApplyResult {
     pub moves_applied: usize,
     pub removals_applied: usize,
     pub updates_applied: usize,
+    pub returns_applied: usize,
 }
 
 /// Outcome of [`Reindexer::reconcile_existing`].
@@ -192,9 +196,11 @@ impl Reindexer {
             let mut stmt = conn.prepare(
                 "SELECT f.path FROM temp.found_files f
                  LEFT JOIN photos p ON p.file_path = f.path
-                 WHERE p.id IS NULL",
+                 WHERE p.id IS NULL AND f.size >= ?1",
             )?;
-            let rows = stmt.query_map([], |row| row.get::<_, String>(0))?;
+            // The scanner doesn't take files smaller than this either.
+            let min_size = crate::services::scanner::MIN_FILE_SIZE as i64;
+            let rows = stmt.query_map([min_size], |row| row.get::<_, String>(0))?;
             for row in rows {
                 let path = row?;
                 if let Ok(full) = safe_join_relative(drive_root, &path) {
@@ -203,13 +209,29 @@ impl Reindexer {
             }
         }
 
+        // Returned files: trashed because they were missing, now on disk
+        // again (a folder put back, a drive that had half-disconnected).
+        crate::services::trash::TrashService::ensure_missing_table(conn)?;
+        {
+            let mut stmt = conn.prepare(
+                "SELECT p.id FROM trash_missing_files m
+                 JOIN trash t ON t.id = m.trash_id AND t.photo_id = m.photo_id
+                 JOIN photos p ON p.id = m.photo_id AND p.is_trashed = TRUE
+                 JOIN temp.found_files f ON f.path = p.file_path",
+            )?;
+            changes.returned = stmt
+                .query_map([], |row| row.get(0))?
+                .collect::<SqliteResult<_>>()?;
+        }
+
         // Modified files: matching path but different size or mtime
         {
             let mut stmt = conn.prepare(
                 "SELECT p.id, p.file_path, p.file_size, p.file_mtime, f.size, f.mtime
                    FROM photos p
                    INNER JOIN temp.found_files f ON f.path = p.file_path
-                  WHERE p.is_trashed = FALSE
+                  WHERE (p.is_trashed = FALSE
+                         OR p.id IN (SELECT photo_id FROM trash_missing_files))
                     AND (f.mtime IS NOT p.file_mtime OR f.size != p.file_size)",
             )?;
             let rows = stmt.query_map([], |row| {
@@ -427,7 +449,10 @@ impl Reindexer {
 
         let removed_ids: Vec<_> = changes.removed.iter().map(|(id, _)| *id).collect();
         result.removals_applied =
-            crate::services::trash::TrashService::trash_photos_tx(&tx, &removed_ids)?;
+            crate::services::trash::TrashService::trash_missing_tx(&tx, &removed_ids)?.len();
+        result.returns_applied =
+            crate::services::trash::TrashService::restore_photo_ids_tx(&tx, &changes.returned)?
+                .len();
 
         for (photo_id, path) in &changes.modified {
             // Who was worked out from this photo no longer holds. Its faces
@@ -691,6 +716,45 @@ mod tests {
             )
             .unwrap();
         assert_eq!(original_path, "missing.jpg");
+    }
+
+    #[test]
+    fn a_photo_trashed_for_its_missing_file_returns_with_it() {
+        let temp = tempdir().unwrap();
+        let conn = Connection::open_in_memory().unwrap();
+        create_schema(&conn).unwrap();
+        for (id, name) in [(1, "missing.jpg"), (2, "thrown-away.jpg")] {
+            conn.execute(
+                "INSERT INTO photos (id, file_path, file_name, file_hash, file_size)
+                 VALUES (?1, ?2, ?2, 'hash' || ?1, 2000)",
+                params![id, name],
+            )
+            .unwrap();
+        }
+        let photo = |name: &str| fs::write(temp.path().join(name), vec![1u8; 2000]).unwrap();
+        let active = || -> Vec<i64> {
+            conn.prepare("SELECT id FROM photos WHERE is_trashed = FALSE")
+                .unwrap()
+                .query_map([], |r| r.get(0))
+                .unwrap()
+                .collect::<SqliteResult<_>>()
+                .unwrap()
+        };
+        let reindexer = Reindexer::new_with_options(true);
+        photo("thrown-away.jpg");
+        crate::services::trash::TrashService::trash_photos(&conn, &[2]).unwrap();
+        reindexer.reconcile_existing(&conn, temp.path()).unwrap();
+        assert!(active().is_empty());
+
+        photo("missing.jpg");
+        let outcome = reindexer.reconcile_existing(&conn, temp.path()).unwrap();
+        assert_eq!(outcome.applied.returns_applied, 1);
+        assert_eq!(active(), [1]);
+
+        // Thrown away by hand later, it stays in the trash.
+        crate::services::trash::TrashService::trash_photos(&conn, &[1]).unwrap();
+        reindexer.reconcile_existing(&conn, temp.path()).unwrap();
+        assert!(active().is_empty());
     }
 
     #[test]
