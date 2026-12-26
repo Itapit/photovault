@@ -793,6 +793,68 @@ impl ThumbnailService {
 
     /// Get the path where a thumbnail should be stored.
     /// Includes a version segment so quality upgrades trigger regeneration.
+    /// Once per library: drop everything made from turned HEIC photos, which
+    /// up to 0.6.0 were decoded on their side (see `image_io::decode_heic`),
+    /// so it is made again. Faces keep their names and are looked at again.
+    /// Returns how many photos.
+    pub fn redo_turned_heic(&self, conn: &rusqlite::Connection) -> rusqlite::Result<usize> {
+        const DONE: &str = "heic.turned_once";
+        const TURNED: &str = "orientation BETWEEN 2 AND 8
+            AND (file_path LIKE '%.heic' OR file_path LIKE '%.heif')";
+        let done: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM library_meta WHERE key = ?1)",
+            [DONE],
+            |row| row.get(0),
+        )?;
+        if done {
+            return Ok(0);
+        }
+        let hashes: Vec<String> = conn
+            .prepare(&format!("SELECT file_hash FROM photos WHERE {TURNED}"))?
+            .query_map([], |row| row.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        for hash in &hashes {
+            for size in [
+                ThumbnailSize::Small,
+                ThumbnailSize::Medium,
+                ThumbnailSize::Large,
+                ThumbnailSize::Original,
+            ] {
+                let _ = std::fs::remove_file(self.thumbnail_path(hash, size));
+                if let Ok(mut cache) = self.cache.write() {
+                    cache.pop(&(hash.clone(), size));
+                }
+            }
+        }
+        let tx = conn.unchecked_transaction()?;
+        tx.execute(
+            &format!(
+                "DELETE FROM semantic_index_state
+                  WHERE photo_id IN (SELECT id FROM photos WHERE {TURNED})"
+            ),
+            [],
+        )?;
+        tx.execute(
+            &format!(
+                "UPDATE photos
+                    SET thumbnailed = FALSE, thumbnail_path = NULL, phash = NULL,
+                        faces_processed = EXISTS (SELECT 1 FROM faces WHERE photo_id = photos.id),
+                        face_rescan = CASE
+                            WHEN EXISTS (SELECT 1 FROM faces WHERE photo_id = photos.id) THEN 2
+                            ELSE 0 END,
+                        face_attempts = 0
+                  WHERE {TURNED}"
+            ),
+            [],
+        )?;
+        tx.execute(
+            "INSERT OR REPLACE INTO library_meta (key, value) VALUES (?1, '1')",
+            [DONE],
+        )?;
+        tx.commit()?;
+        Ok(hashes.len())
+    }
+
     fn thumbnail_path(&self, file_hash: &str, size: ThumbnailSize) -> PathBuf {
         // Use first 2 chars of hash as subdirectory (like git)
         let subdir = &file_hash[..2.min(file_hash.len())];
@@ -1008,6 +1070,36 @@ impl ThumbnailService {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sideways_heic_thumbnails_are_dropped_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let service = ThumbnailService::new(dir.path(), 1.0).unwrap();
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        crate::db::create_schema(&conn).unwrap();
+        for (id, name, orientation) in [(1, "a.HEIC", 6), (2, "b.heic", 1), (3, "c.jpg", 6)] {
+            let hash = format!("hash{id}");
+            conn.execute(
+                "INSERT INTO photos (id, file_path, file_name, file_hash, file_size, orientation, thumbnailed)
+                 VALUES (?1, ?2, ?2, ?3, 1, ?4, TRUE)",
+                rusqlite::params![id, name, hash, orientation],
+            )
+            .unwrap();
+            let thumb = service.thumbnail_path(&hash, ThumbnailSize::Small);
+            std::fs::create_dir_all(thumb.parent().unwrap()).unwrap();
+            std::fs::write(thumb, b"old").unwrap();
+        }
+        assert_eq!(service.redo_turned_heic(&conn).unwrap(), 1);
+        let kept = |hash: &str| service.thumbnail_path(hash, ThumbnailSize::Small).exists();
+        assert!(!kept("hash1") && kept("hash2") && kept("hash3"));
+        let pending: i64 = conn
+            .query_row("SELECT id FROM photos WHERE thumbnailed = FALSE", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(pending, 1);
+        assert_eq!(service.redo_turned_heic(&conn).unwrap(), 0);
+    }
 
     #[test]
     fn inventory_evicts_untracked_files_and_restarts_with_exact_accounting() {

@@ -237,7 +237,7 @@ class LibraryStore {
   /// Changes from disk are applied silently; screens just refresh. Only a
   /// mass disappearance (held back for safety) surfaces, as a banner.
   private applyReconcile(r: ScanReconciled) {
-    if (r.removed || r.moved || r.modified) dataRevision.bump();
+    if (r.removed || r.moved || r.modified || r.returned) dataRevision.bump();
     const held = r.held_back_removals;
     if (held === 0) {
       this.missingHeldBack = 0;

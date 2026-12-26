@@ -6,6 +6,7 @@ export interface ScanReconciled {
   moved: number;
   removed: number;
   modified: number;
+  returned: number;
   held_back_removals: number;
   unreadable: number;
 }

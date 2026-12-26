@@ -66,6 +66,10 @@ const PHASH_VERSION_KEY: &str = "phash.version";
 const PHASH_MIN_BITS: u32 = 8;
 const PHASH_MAX_BITS: u32 = 56;
 
+/// Whole-file hashes are saved this often, so stopping a pass over a large
+/// library loses little of its reading.
+const SAVE_HASHES_EVERY: usize = 200;
+
 /// Duplicate detection service
 pub struct DuplicateDetector;
 
@@ -128,6 +132,28 @@ impl DuplicateDetector {
         Ok(true)
     }
 
+    /// Keep computed hashes, so no later pass reads those files again.
+    fn save_content_hashes(
+        conn: &Connection,
+        hashes: &mut Vec<(i64, String)>,
+    ) -> rusqlite::Result<()> {
+        if hashes.is_empty() {
+            return Ok(());
+        }
+        let tx = conn.unchecked_transaction()?;
+        {
+            let mut update = tx.prepare(
+                "UPDATE photos SET content_hash = ?2 WHERE id = ?1 AND content_hash IS NULL",
+            )?;
+            for (id, hash) in hashes.iter() {
+                update.execute(rusqlite::params![id, hash])?;
+            }
+        }
+        tx.commit()?;
+        hashes.clear();
+        Ok(())
+    }
+
     pub fn find_duplicates_cancellable(
         conn: &Connection,
         drive_root: &Path,
@@ -158,7 +184,11 @@ impl DuplicateDetector {
 
         for size in sizes {
             if is_cancelled(cancel) {
+                Self::save_content_hashes(conn, &mut newly_hashed)?;
                 return Ok(Vec::new());
+            }
+            if newly_hashed.len() >= SAVE_HASHES_EVERY {
+                Self::save_content_hashes(conn, &mut newly_hashed)?;
             }
             let mut photo_stmt = conn.prepare(
                 r#"
@@ -231,19 +261,7 @@ impl DuplicateDetector {
             }
         }
 
-        // Persist freshly computed hashes so future passes skip the reads.
-        if !newly_hashed.is_empty() && !is_cancelled(cancel) {
-            let tx = conn.unchecked_transaction()?;
-            {
-                let mut update = tx.prepare(
-                    "UPDATE photos SET content_hash = ?2 WHERE id = ?1 AND content_hash IS NULL",
-                )?;
-                for (id, hash) in &newly_hashed {
-                    update.execute(rusqlite::params![id, hash])?;
-                }
-            }
-            tx.commit()?;
-        }
+        Self::save_content_hashes(conn, &mut newly_hashed)?;
 
         if is_cancelled(cancel) {
             return Ok(Vec::new());

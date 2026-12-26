@@ -549,13 +549,23 @@ impl FaceProcessor {
                     }
 
                     // Detect faces on the thumbnail.
-                    let mut detected = DETECTOR.with(|d| {
-                        let mut borrow = d.borrow_mut();
-                        match borrow.as_mut() {
-                            Some(det) => det.detect_adaptive(&detect_image),
-                            None => Vec::new(),
-                        }
+                    let detected = DETECTOR.with(|d| {
+                        d.borrow_mut()
+                            .as_mut()
+                            .map(|det| det.detect_adaptive(&detect_image))
                     });
+                    // No detector: nobody looked, which isn't "no faces".
+                    let Some(mut detected) = detected else {
+                        processed_count.fetch_add(1, Ordering::Relaxed);
+                        return PhotoFaceResult {
+                            photo_id: *photo_id,
+                            file_path: file_path.clone(),
+                            faces: Vec::new(),
+                            taken_ts: *taken_ts,
+                            brightness,
+                            had_error: true,
+                        };
+                    };
 
                     // ---- Stage 2: re-align faces against the full
                     // image for crisp embeddings. We only pay the
@@ -609,9 +619,6 @@ impl FaceProcessor {
                     // 3-5 separate ONNX sessions into one.
                     let mut qualifying: Vec<(usize, &image::RgbImage, f32)> = Vec::new();
                     for (fi, face) in detected.iter().enumerate() {
-                        if cancel.load(Ordering::Relaxed) {
-                            break;
-                        }
                         let (_bx, _by, bw, bh) = face.bbox;
                         if bw * bh < Self::MIN_FACE_AREA_PX2 {
                             rejected_small.fetch_add(1, Ordering::Relaxed);
@@ -675,10 +682,11 @@ impl FaceProcessor {
                     PhotoFaceResult {
                         photo_id: *photo_id,
                         file_path: file_path.clone(),
+                        // Faces were there but none could be read: try again.
+                        had_error: !qualifying.is_empty() && face_inserts.is_empty(),
                         faces: face_inserts,
                         taken_ts: *taken_ts,
                         brightness,
-                        had_error: false,
                     }
                     }));
                     let result = guarded.unwrap_or_else(|_| {
