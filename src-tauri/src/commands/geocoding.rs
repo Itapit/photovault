@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State};
 
-use smriti::services::geocoding::GeocodingService;
+use smriti::services::geocoding::{GeocodingService, GEOCODING_VERSION};
 
 use crate::dto::JobIdDto;
 use crate::events::{JobProgress, EV_GEOCODING_COMPLETE, EV_GEOCODING_PROGRESS};
@@ -92,9 +92,24 @@ pub async fn geocoding_backfill(
     spawn_backfill(&app, &state, drive_root, args.force_refresh).await
 }
 
+const GEOCODING_VERSION_KEY: &str = "geocoding.version";
+
+/// Whether this library's place names came from older naming rules.
+fn names_outdated(conn: &rusqlite::Connection) -> bool {
+    conn.query_row(
+        "SELECT value FROM library_meta WHERE key = ?1",
+        [GEOCODING_VERSION_KEY],
+        |r| r.get::<_, String>(0),
+    )
+    .ok()
+    .as_deref()
+        != Some(GEOCODING_VERSION)
+}
+
 /// After a scan: name the places of photos that have GPS but no place
 /// yet, without waiting for someone to find "Fill in place names" in
-/// Settings. Does nothing when the offline place database isn't installed.
+/// Settings. When the naming rules have changed since the library was last
+/// named, every photo is named again, once. Does nothing when the offline place database isn't installed.
 pub async fn backfill_if_needed(app: &AppHandle) {
     if !smriti::db::geonames::geonames_db_path().exists() {
         return;
@@ -106,23 +121,26 @@ pub async fn backfill_if_needed(app: &AppHandle) {
         let Some(lib) = guard.as_ref() else { return };
         (lib.drive_root.clone(), lib.db.clone())
     };
-    let pending: i64 = {
+    let (pending, outdated): (i64, bool) = {
         let db = db.lock().await;
-        db.conn
+        let outdated = names_outdated(&db.conn);
+        let pending = db
+            .conn
             .query_row(
                 "SELECT count(*) FROM photos WHERE is_trashed = FALSE
                    AND gps_latitude IS NOT NULL AND gps_longitude IS NOT NULL
-                   AND location_city IS NULL",
-                [],
+                   AND (?1 OR location_city IS NULL)",
+                [outdated],
                 |r| r.get(0),
             )
-            .unwrap_or(0)
+            .unwrap_or(0);
+        (pending, outdated)
     };
     if pending == 0 || state.jobs.lock().await.has_any_of_kind(JobKind::Geocoding) {
         return;
     }
     tracing::info!("post-scan: naming places for {pending} photos");
-    if let Err(e) = spawn_backfill(app, &state, drive_root, false).await {
+    if let Err(e) = spawn_backfill(app, &state, drive_root, outdated).await {
         tracing::info!("post-scan: place names skipped: {e}");
     }
 }
@@ -418,6 +436,15 @@ fn backfill_inner(
             cleared
         );
     }
+    if force_refresh && !cancelled {
+        // In the same transaction, so an interrupted run is tried again.
+        tx.execute(
+            "INSERT INTO library_meta (key, value) VALUES (?1, ?2)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            [GEOCODING_VERSION_KEY, GEOCODING_VERSION],
+        )
+        .map_err(|e| e.to_string())?;
+    }
     tx.commit().map_err(|e| {
         tracing::error!("geocoding transaction commit failed: {}", e);
         e.to_string()
@@ -459,4 +486,26 @@ fn backfill_inner(
         elapsed_ms: started.elapsed().as_millis() as u64,
         message,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_are_outdated_until_redone_with_the_current_rules() {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        conn.execute_batch("CREATE TABLE library_meta (key TEXT PRIMARY KEY, value TEXT)")
+            .unwrap();
+        assert!(names_outdated(&conn), "a library from before versions");
+        conn.execute(
+            "INSERT INTO library_meta VALUES (?1, '1')",
+            [GEOCODING_VERSION_KEY],
+        )
+        .unwrap();
+        assert!(names_outdated(&conn));
+        conn.execute("UPDATE library_meta SET value = ?1", [GEOCODING_VERSION])
+            .unwrap();
+        assert!(!names_outdated(&conn));
+    }
 }

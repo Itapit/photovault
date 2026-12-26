@@ -108,6 +108,60 @@ fn make_test_geonames() -> (TempDir, std::path::PathBuf) {
             200_000,
             "PPL",
         ),
+        // Around Israel's borders, codes and populations as in GeoNames.
+        // Capitals outrank every closer town by kind.
+        (
+            "Haifa", "Haifa", 32.8184, 34.9885, "IL", "Israel", 267_300, "PPLA",
+        ),
+        (
+            "Jerusalem",
+            "Jerusalem",
+            31.7690,
+            35.2163,
+            "IL",
+            "Israel",
+            801_000,
+            "PPLA",
+        ),
+        (
+            "Tiberias", "Tiberias", 32.7922, 35.5312, "IL", "Israel", 39_790, "PPLA2",
+        ),
+        (
+            "Metula", "Metula", 33.2792, 35.5795, "IL", "Israel", 1_466, "PPL",
+        ),
+        (
+            "Amman", "Amman", 31.9552, 35.9450, "JO", "Jordan", 1_275_857, "PPLC",
+        ),
+        (
+            "Irbid", "Irbid", 32.5556, 35.8500, "JO", "Jordan", 307_480, "PPLA",
+        ),
+        (
+            "Damascus", "Damascus", 33.5102, 36.2913, "SY", "Syria", 1_569_394, "PPLC",
+        ),
+        (
+            "Beirut", "Beirut", 33.8933, 35.5016, "LB", "Lebanon", 1_916_100, "PPLC",
+        ),
+        // A country with no city of 100,000.
+        (
+            "Zurich",
+            "Zurich",
+            47.3667,
+            8.5500,
+            "CH",
+            "Switzerland",
+            341_730,
+            "PPLA",
+        ),
+        (
+            "Vaduz",
+            "Vaduz",
+            47.1415,
+            9.5215,
+            "LI",
+            "Liechtenstein",
+            5_197,
+            "PPLC",
+        ),
     ];
 
     let mut stmt = conn
@@ -209,4 +263,58 @@ fn invalid_coords_return_none_without_querying_the_db() {
     // sentinel coords — without it they'd resolve to "Atlantic
     // Ocean".
     assert!(svc.reverse_geocode(0.0, 0.0).is_none(), "(0,0) sentinel");
+}
+
+#[test]
+fn a_capital_across_the_border_does_not_name_the_photo() {
+    let (_dir, db) = make_test_geonames();
+    let svc = GeocodingService::new(&db).unwrap();
+    for (spot, lat, lon, city, country) in [
+        ("Tiberias", 32.7940, 35.5320, "Haifa", "Israel"),
+        ("Afula", 32.6080, 35.2890, "Haifa", "Israel"),
+        ("Safed", 32.9646, 35.4960, "Haifa", "Israel"),
+        ("Kiryat Shmona", 33.2073, 35.5700, "Haifa", "Israel"),
+        ("Masada", 31.3156, 35.3537, "Jerusalem", "Israel"),
+        // Off the coast, outside every border: the nearest town decides.
+        ("Haifa bay", 32.8600, 34.9700, "Haifa", "Israel"),
+        // And the other side is still the other side.
+        ("Umm Qais", 32.6530, 35.6850, "Amman", "Jordan"),
+        ("Quneitra road", 33.3000, 36.0000, "Damascus", "Syria"),
+        ("Damour", 33.7300, 35.4550, "Beirut", "Lebanon"),
+    ] {
+        let r = svc.reverse_geocode(lat, lon).expect(spot);
+        assert_eq!(
+            (r.city.as_str(), r.country.as_str()),
+            (city, country),
+            "{spot}"
+        );
+    }
+}
+
+#[test]
+fn a_town_the_borders_misplace_keeps_its_own_country() {
+    // The bundled borders put Metula just inside Lebanon.
+    let (_dir, db) = make_test_geonames();
+    let svc = GeocodingService::new(&db).unwrap();
+    assert_eq!(svc.country_code_at(33.2792, 35.5795).as_deref(), Some("IL"));
+}
+
+#[test]
+fn a_country_without_a_big_city_uses_its_own_town() {
+    let (_dir, db) = make_test_geonames();
+    let svc = GeocodingService::new(&db).unwrap();
+    let r = svc.reverse_geocode(47.1400, 9.5250).expect("Vaduz");
+    assert_eq!(
+        (r.city.as_str(), r.country.as_str()),
+        ("Vaduz", "Liechtenstein")
+    );
+}
+
+#[test]
+fn jerusalem_is_named_jerusalem_on_both_sides() {
+    let (_dir, db) = make_test_geonames();
+    let svc = GeocodingService::new(&db).unwrap();
+    for (lat, lon) in [(31.7767, 35.2345), (31.7815, 35.2100)] {
+        assert_eq!(svc.reverse_geocode(lat, lon).unwrap().city, "Jerusalem");
+    }
 }

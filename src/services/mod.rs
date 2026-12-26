@@ -2,6 +2,7 @@
 
 pub mod album_suggestions;
 pub mod assistant;
+pub mod borders;
 pub mod burst_detector;
 pub mod cache_location;
 pub mod camera_names;

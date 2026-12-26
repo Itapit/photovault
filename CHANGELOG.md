@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Photos taken near a border are no longer named after a big city in the
+  neighbouring country, such as Tiberias shown as Irbid, Jordan. Place names
+  already in a library are redone once, automatically.
+
 ## [0.6.0] — 2026-12-15
 
 In short: relive your trips on the map, an Assistant that runs on your own
