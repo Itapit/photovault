@@ -3,7 +3,8 @@ name: Release
 # A `v*` tag builds the installers and drafts a GitHub release holding each
 # of them once, with SHA256SUMS. Run by hand it only builds them, to try
 # out: they are attached to the run and no release is made. A pull request
-# that changes the packaging does the same for Windows.
+# that changes the app does the same for Windows, and tests the portable
+# version by using it.
 #
 # The optional feature packs (models, ONNX Runtime, place names, Assistant)
 # change far less often and have a release of their own: see assets.yml.
@@ -14,10 +15,12 @@ on:
   pull_request:
     paths:
       - .github/workflows/release.yml
-      - scripts/package_portable.sh
-      - scripts/smoke_portable.ps1
-      - src/portable.rs
-      - src-tauri/tauri.conf.json
+      - scripts/*portable*
+      - scripts/geotag_jpeg.mjs
+      - src/**
+      - src-tauri/**
+      - src-ui/**
+      - Cargo.lock
   workflow_dispatch:
 
 permissions:
@@ -166,11 +169,22 @@ jobs:
           compression-level: 0
 
       # After the upload, so a package that fails can be looked at.
-      - name: Open the portable package from two drive letters
+      - name: Use the portable package from two drive letters
         if: matrix.platform == 'windows-x64'
-        timeout-minutes: 5
+        timeout-minutes: 10
         shell: pwsh
-        run: scripts/smoke_portable.ps1 installers/Smriti-Windows-x64-Portable.zip
+        run: |
+          npm install --no-save --no-package-lock --prefix scripts playwright-core@1.66.1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory portable-test | Out-Null
+          scripts/smoke_portable.ps1 installers/Smriti-Windows-x64-Portable.zip (Resolve-Path portable-test)
+      - name: Keep the screenshot of a failed portable test
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: portable-test
+          path: portable-test/*
+          if-no-files-found: ignore
 
   release:
     name: Draft the release
