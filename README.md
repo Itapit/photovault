@@ -122,8 +122,8 @@ Installers and their checksums are on the [latest release page](https://github.c
 
 - `.deb` for Debian / Ubuntu, `.rpm` for Fedora, `.AppImage` for any other distro (`chmod +x` then run). x64 only.
 
-Every release publishes a `SHA256SUMS` file covering all artifacts. Tagged
-releases run build and package checks in CI before publishing.
+Every release publishes a `SHA256SUMS` file covering all artifacts.
+Releases run build and package checks in CI before publishing.
 
 ### Optional smart features
 
@@ -199,8 +199,9 @@ cd src-tauri
 cargo tauri build --features heic --bundles deb   # or rpm, appimage, dmg, nsis, msi
 ```
 
-The official release flow is CI-driven from git tags (`v*`) via
-[`.github/workflows/release.yml`](.github/workflows/release.yml).
+Releases are built by GitHub Actions, in
+[`.github/workflows/release.yml`](.github/workflows/release.yml). The steps are
+in the [release checklist](docs/RELEASE_CHECKLIST.md).
 
 </details>
 
