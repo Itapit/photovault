@@ -10,8 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.7.0] — 2026-12-26
 
 In short: the first release from this repository. A portable Windows version
-that runs from an external drive, the right country and closer place names for
-photos in Israel, and faster scanning.
+that runs from an external drive, a new way of deciding which country a photo
+was taken in, and faster scanning.
 
 ### Added
 - A portable version for Windows: one folder that runs from an external drive
@@ -27,15 +27,15 @@ photos in Israel, and faster scanning.
   faster, and a stopped duplicate check keeps the work it has done.
 - Checking for updates before the first release says so, instead of showing
   an HTTP error.
-- Photos in Israel are named after the closest town or village, not the
-  closest big city: Tiberias and Eilat rather than Haifa or nothing. The list
-  of villages is downloaded once from GeoNames after a scan. The Golan, East
-  Jerusalem and the West Bank are labelled Israel.
+- How a photo's country and place name are decided has changed: the country
+  comes first, then a place inside it. In some areas photos are named after
+  the closest town or village instead of the closest big city, from a list
+  downloaded once from GeoNames after a scan.
 
 ### Fixed
 - Photos taken near a border are no longer named after a big city in the
-  neighbouring country, such as Tiberias shown as Irbid, Jordan. Place names
-  already in a library are redone once, automatically.
+  neighbouring country. Place names already in a library are redone once,
+  automatically.
 - Portrait HEIC photos (iPhone) were turned twice and shown on their side.
   Those already in the library are drawn again the first time it is opened.
 - Photos moved to the trash because their file was missing come back when the
