@@ -96,13 +96,16 @@ async function laterRun() {
 
   // The names of Israel's towns are downloaded after a scan, and the photos
   // are named again when they arrive.
+  const place = page.locator("aside.meta .where");
   let named = "";
-  for (const until = Date.now() + 120_000; !named.includes("Tiberias, Israel"); ) {
+  for (const until = Date.now() + 120_000; named !== "Tiberias, Israel"; ) {
     assert.ok(Date.now() < until, `the photo from Tiberias is named: ${named}`);
-    await page.waitForTimeout(2000);
-    await openPhoto(photo);
-    named = await page.locator("body").innerText();
+    await page.locator(`a.cell[href="${photo}"]`).click();
+    const info = page.getByRole("button", { name: "Info", exact: true });
+    if ((await info.getAttribute("aria-pressed")) !== "true") await info.click();
+    named = (await place.innerText({ timeout: 5000 }).catch(() => "")).trim();
     await page.getByRole("button", { name: "Back", exact: true }).click();
+    if (named !== "Tiberias, Israel") await page.waitForTimeout(2000);
   }
   step("a photo from Tiberias says so");
 

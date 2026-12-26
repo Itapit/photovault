@@ -103,6 +103,7 @@ $saved = (Get-Content -Raw "$disk\Smriti\SmritiData\config.json" | ConvertFrom-J
 if (@($saved).Count -ne 1 -or $saved[0] -ne "<app-drive>\Photos") { throw "Library remembered as: $saved" }
 if (-not (Test-Path "$disk\Smriti\SmritiData\webview")) { throw "The window's storage isn't on the drive" }
 if (-not (Test-Path "$disk\Smriti\SmritiData\assets\data\geonames.db")) { throw "The place names weren't downloaded to the drive" }
+if (-not (Get-ChildItem -Recurse "$disk\Smriti\SmritiData" -Filter places.db)) { throw "Israel's towns weren't downloaded to the drive" }
 $left = @($profileFolders | Where-Object { (Test-Path $_) -and $_ -notin $before })
 if ($left) { throw "Left on the computer: $left" }
 "The portable package works."
