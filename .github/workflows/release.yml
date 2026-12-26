@@ -15,6 +15,7 @@ on:
     paths:
       - .github/workflows/release.yml
       - scripts/package_portable.sh
+      - scripts/smoke_portable.ps1
       - src/portable.rs
       - src-tauri/tauri.conf.json
   workflow_dispatch:
@@ -163,6 +164,13 @@ jobs:
           name: installers-${{ matrix.platform }}
           path: installers/*
           compression-level: 0
+
+      # After the upload, so a package that fails can be looked at.
+      - name: Open the portable package from two drive letters
+        if: matrix.platform == 'windows-x64'
+        timeout-minutes: 5
+        shell: pwsh
+        run: scripts/smoke_portable.ps1 installers/Smriti-Windows-x64-Portable.zip
 
   release:
     name: Draft the release
